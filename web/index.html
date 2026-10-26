@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Voice</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="theme.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" id="brand">
+    <svg class="mark" id="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16"/><path class="mark-wave" d="M9 13v6M13 10v12M17 8v16M21 11v10M25 14v4"/></svg>
+    <img class="logo" id="logo" alt="" hidden>
+    <span class="brand-name" id="brand-name">Voice</span>
+  </a>
+  <button class="lang" id="lang" type="button" data-i18n="langSwitch" data-i18n-aria="langSwitchLabel">ID</button>
+</header>
+
+<main class="main">
+  <div class="notices" role="status">
+    <p class="notice" id="notice-pip" data-i18n="noticePip" hidden></p>
+    <p class="notice notice-warn" id="notice-no-mic" data-i18n="noticeNoMic" hidden></p>
+    <p class="notice notice-warn" id="notice-mic" data-i18n="noticeMic" hidden></p>
+    <p class="notice notice-warn" id="notice-mic-device" data-i18n="noticeMicDevice" hidden></p>
+    <p class="notice" id="notice-reconnect" data-i18n="noticeReconnect" hidden></p>
+  </div>
+
+  <section class="screen center" id="screen-start" data-title="startTitle">
+    <h1 tabindex="-1" data-i18n="startTitle"></h1>
+    <p class="lede" data-i18n="startBody"></p>
+    <button class="orb" id="start" type="button" data-focus><span id="start-label" data-i18n="startButton"></span></button>
+    <p class="hint" data-i18n="startHint"></p>
+  </section>
+
+  <section class="screen center" id="screen-code" data-title="codeTitle" hidden>
+    <h1 tabindex="-1" class="code-title" data-i18n="codeTitle"></h1>
+    <p class="code" id="code" role="img"><span id="code-a"></span><span id="code-b"></span></p>
+    <div class="drain" aria-hidden="true"><span class="drain-fill" id="drain"></span></div>
+    <p class="countdown" id="countdown"></p>
+    <button class="button" id="new-code" type="button" data-i18n="codeNew" hidden></button>
+    <ol class="steps">
+      <li data-i18n="codeStep1"></li>
+      <li id="code-step2"></li>
+      <li data-i18n="codeStep3"></li>
+    </ol>
+    <p class="hint" data-i18n="codeKeep"></p>
+    <button class="toggle pip-open" id="code-pip" type="button" hidden>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="6.5" height="5" rx="1"/></svg>
+      <span data-i18n="pip"></span>
+    </button>
+    <p class="hint" id="code-pip-hint" data-i18n="pipHint" hidden></p>
+  </section>
+
+  <section class="screen center" id="screen-waiting" data-title="waitingTitle" hidden>
+    <div class="beacon beacon-pulse" aria-hidden="true"></div>
+    <h1 tabindex="-1" data-i18n="waitingTitle"></h1>
+    <p class="lede" data-i18n="waitingBody"></p>
+    <button class="toggle pip-open" type="button" hidden>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="6.5" height="5" rx="1"/></svg>
+      <span data-i18n="pip"></span>
+    </button>
+  </section>
+
+  <section class="screen center" id="screen-mod" data-title="modTitle" hidden>
+    <div class="beacon beacon-quiet" aria-hidden="true"></div>
+    <h1 tabindex="-1" data-i18n="modTitle"></h1>
+    <p class="lede" data-i18n="modBody"></p>
+  </section>
+
+  <section class="screen center" id="screen-replaced" data-title="replacedTitle" hidden>
+    <div class="beacon beacon-quiet" aria-hidden="true"></div>
+    <h1 tabindex="-1" data-i18n="replacedTitle"></h1>
+    <p class="lede" data-i18n="replacedBody"></p>
+    <button class="button" id="take-over" type="button" data-i18n="replacedButton" data-focus></button>
+  </section>
+
+  <section class="screen center" id="screen-unsupported" data-title="unsupportedTitle" hidden>
+    <div class="beacon beacon-warn" aria-hidden="true"></div>
+    <h1 tabindex="-1" id="unsupported-title"></h1>
+    <p class="lede" id="unsupported-body"></p>
+  </section>
+
+  <section class="screen live" id="screen-live" data-title="liveTitle" hidden>
+    <div class="live-main">
+      <div class="live-head">
+        <h1 tabindex="-1" data-i18n="liveTitle"></h1>
+        <p class="as" id="live-as" hidden></p>
+        <dl class="facts">
+          <div><dt data-i18n="liveServer"></dt><dd id="live-server"></dd></div>
+          <div><dt data-i18n="liveGroup"></dt><dd id="live-group"></dd></div>
+        </dl>
+      </div>
+      <div class="controls">
+        <button class="orb orb-mic" id="mute" type="button" aria-pressed="false">
+          <svg class="icon icon-big" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/><path class="slash" d="M4 4l16 16"/></svg>
+          <span data-i18n="mute"></span>
+        </button>
+        <div class="side">
+          <button class="toggle" id="deafen" type="button" aria-pressed="false">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4.5" height="6.5" rx="1.5"/><rect x="16" y="14" width="4.5" height="6.5" rx="1.5"/><path class="slash" d="M3 3l18 18"/></svg>
+            <span data-i18n="deafen"></span>
+          </button>
+          <button class="toggle pip-open" id="pip" type="button" hidden>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="6.5" height="5" rx="1"/></svg>
+            <span data-i18n="pip"></span>
+          </button>
+        </div>
+      </div>
+      <section class="block talk-mode" id="talk-mode" aria-labelledby="mode-title">
+        <h2 id="mode-title" data-i18n="modeTitle"></h2>
+        <div class="segmented" role="radiogroup" aria-labelledby="mode-title">
+          <label><input type="radio" name="mode" value="vad"><span data-i18n="modeVad"></span></label>
+          <label><input type="radio" name="mode" value="ptt"><span data-i18n="modePtt"></span></label>
+        </div>
+        <div class="ptt" id="ptt" hidden>
+          <button class="button hold" id="talk" type="button" aria-pressed="false" data-i18n="talkHold"></button>
+          <p class="hint" data-i18n="talkHint"></p>
+        </div>
+      </section>
+      <section class="block" aria-labelledby="talking-title">
+        <h2 id="talking-title" data-i18n="talkingTitle"></h2>
+        <ul class="speakers" id="speakers"></ul>
+        <p class="empty" id="speakers-none" data-i18n="talkingNone"></p>
+      </section>
+    </div>
+
+    <div class="live-extra">
+      <details class="block drawer">
+        <summary data-i18n="volumesTitle"></summary>
+        <ul class="volume-list" id="volume-list"></ul>
+        <p class="empty" id="volumes-none" data-i18n="volumesNone"></p>
+      </details>
+      <details class="block drawer devices">
+        <summary data-i18n="devicesTitle"></summary>
+        <label class="field"><span data-i18n="deviceMic"></span>
+          <select id="mic-device"><option value="" data-i18n="deviceDefault"></option></select></label>
+        <label class="field"><span data-i18n="deviceSpeaker"></span>
+          <select id="speaker-device"><option value="" data-i18n="deviceDefault"></option></select></label>
+        <label class="field"><span data-i18n="deviceVolume"></span>
+          <span class="slider"><input id="volume" type="range" min="0" max="200" step="5" value="100"><output id="volume-out" for="volume">100%</output></span></label>
+      </details>
+      <button class="quiet-danger" id="unlink" type="button" data-i18n="unlink"></button>
+    </div>
+
+    <section class="block groups" aria-labelledby="groups-title">
+      <h2 id="groups-title" data-i18n="groupsTitle"></h2>
+      <div class="current" id="group-current" hidden>
+        <p><span data-i18n="groupYours"></span> <strong id="group-current-name"></strong></p>
+        <button class="button button-small" id="group-leave" type="button" data-i18n="groupLeave"></button>
+      </div>
+      <ul class="group-list" id="group-list"></ul>
+      <p class="empty" id="groups-none" data-i18n="groupsNone"></p>
+      <p class="error" id="group-error" role="alert"></p>
+      <details class="create">
+        <summary data-i18n="groupCreate"></summary>
+        <form class="create-form" id="group-create">
+          <label class="field"><span data-i18n="groupName"></span>
+            <input id="create-name" name="name" maxlength="16" required autocomplete="off"></label>
+          <label class="field"><span data-i18n="groupPasswordOptional"></span>
+            <input id="create-password" name="password" type="password" maxlength="24" autocomplete="off"></label>
+          <label class="field"><span data-i18n="groupType"></span>
+            <select id="create-type" name="type">
+              <option value="normal" data-i18n="groupTypeNormal"></option>
+              <option value="open" data-i18n="groupTypeOpen"></option>
+              <option value="isolated" data-i18n="groupTypeIsolated"></option>
+            </select></label>
+          <button class="button" type="submit" data-i18n="groupCreateButton"></button>
+        </form>
+      </details>
+    </section>
+  </section>
+</main>
+
+<p class="sr-only" id="announce" role="status" aria-live="polite"></p>
+
+<template id="volume-row">
+  <li><label class="volume"><span class="volume-name"></span><input type="range" min="0" max="200" step="5" value="100"><output>100%</output></label></li>
+</template>
+
+<template id="group-row">
+  <li class="group">
+    <div class="group-head">
+      <span class="group-name"></span>
+      <span class="group-meta">
+        <svg class="icon lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+        <span class="sr-only locked-text"></span>
+        <span class="members"></span>
+      </span>
+      <button class="button button-small join" type="button"></button>
+    </div>
+    <form class="join-form" hidden>
+      <label class="field"><span class="password-label"></span>
+        <input type="password" maxlength="24" autocomplete="off" required></label>
+      <button class="button button-small" type="submit"></button>
+    </form>
+  </li>
+</template>
+</body>
+</html>

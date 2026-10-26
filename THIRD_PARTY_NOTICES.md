@@ -1,0 +1,42 @@
+# Dependency notices
+
+VoiceGate is GPL-3.0-only. Bundled dependencies keep the licenses below.
+
+## Plugin
+
+VoiceGate-Paper bundles nothing from other projects. Paper, Gson, Adventure, Simple Voice Chat, Floodgate, Cumulus and ViaVersion are supplied by the server at runtime and are not bundled. The project license is `META-INF/LICENSE` in the jar.
+
+## Relay
+
+The relay (the `relay` distribution and the Docker image) ships these libraries unmodified, each as its own jar in `lib/`, with the license and notice files its upstream jar contains.
+
+| Bundled library | Version | License |
+| --- | --- | --- |
+| Javalin | 7.2.3 | Apache-2.0 |
+| Eclipse Jetty (server, servlet, WebSocket and their EE10 modules) | 12.1.12 | EPL-2.0 or Apache-2.0 |
+| Jakarta Servlet API | 6.0.0 | EPL-2.0 or GPL-2.0 with Classpath-exception-2.0 |
+| Jakarta Annotations API | 2.1.1 | EPL-2.0 or GPL-2.0 with Classpath-exception-2.0 |
+| Jakarta Interceptors API | 2.1.0 | EPL-2.0 or GPL-2.0 with Classpath-exception-2.0 |
+| Jakarta Transactions API | 2.0.1 | EPL-2.0 or GPL-2.0 with Classpath-exception-2.0 |
+| Jakarta Contexts and Dependency Injection API and Language Model | 4.0.1 | Apache-2.0 |
+| Jakarta Dependency Injection API | 2.0.1 | Apache-2.0 |
+| ASM (asm, asm-commons, asm-tree) | 9.10.1 | BSD-3-Clause |
+| Kotlin Standard Library | 2.2.20 | Apache-2.0 |
+| JetBrains Annotations | 13.0 | Apache-2.0 |
+| Gson | 2.14.0 | Apache-2.0 |
+| Error Prone Annotations | 2.48.0 | Apache-2.0 |
+| SLF4J API and SLF4J Simple | 2.0.18 | MIT |
+
+The Docker image is built on `eclipse-temurin:25.0.4_7-jre`. The Java runtime and the system files in that base image keep their own licenses.
+
+## Page
+
+The voice page bundles no code from other projects.
+
+Development and test dependencies are listed in the Gradle lock files.
+
+## Data sent to third parties
+
+When `BRAND_FONT_DISPLAY` or `BRAND_FONT_BODY` is set, the page loads that font from Google Fonts (`fonts.googleapis.com` and `fonts.gstatic.com`), so the player's browser contacts Google. When `BRAND_LOGO_URL` is set, the browser loads the logo from that address.
+
+Nothing else is sent anywhere. Audio goes only between the browser, the relay and the game server, and is not stored.

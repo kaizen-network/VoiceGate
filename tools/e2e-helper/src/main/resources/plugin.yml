@@ -1,0 +1,13 @@
+name: VoiceGateE2E
+version: "1"
+main: io.github.voicegate.e2e.E2eHelper
+api-version: "1.21"
+description: Bench helper for VoiceGate's end-to-end checks. Never install it on a real server.
+depend: [voicechat]
+commands:
+  vgh:
+    description: Bench helper commands
+    permission: voicegate.e2e
+permissions:
+  voicegate.e2e:
+    default: op

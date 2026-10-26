@@ -1,0 +1,7 @@
+name: VoiceGate
+version: "${version}"
+main: io.github.voicegate.paper.VoiceGatePlugin
+api-version: "1.21"
+description: Lets players join Simple Voice Chat from a browser
+depend: [voicechat]
+softdepend: [floodgate, ViaVersion]
