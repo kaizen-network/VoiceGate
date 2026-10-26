@@ -56,11 +56,12 @@ Permissions (Simple Voice Chat's own, checked for browser players too):
 
 ## Relay
 
-The relay serves the voice page at `/`, the page branding at `/brand.json`, browsers at `/ws` and game servers at `/backend`. It keeps nothing on disk: links survive a restart because the resume token is signed with `RELAY_SECRET`.
+The relay serves the voice page at `/`, the page branding at `/brand.json`, browsers at `/ws` and game servers at `/backend`. Links survive a restart because the resume token is signed with `RELAY_SECRET`. The only thing it keeps on disk is `revoked.txt` in `DATA_DIR`: which players' older tokens no longer count, written when a page unlinks or the player links again with a new code. Mount a volume there, or an unlink stops holding after the container is recreated.
 
 | Variable | Default | Required | Purpose |
 |---|---|---|---|
 | `RELAY_SECRET` | | yes, 32+ characters | Signs the tokens that let a browser rejoin without a new code. Changing it signs everyone out. |
+| `DATA_DIR` | `/app/data` | no | Writable folder for `revoked.txt`. The relay will not start if it is missing or read-only. |
 | `BACKEND_SECRET` | | yes, 32+ characters | Shared with the game server plugin. |
 | `PORT` | `8080` | no | HTTP port. |
 | `WEB_ROOT` | `/app/web` | no | Folder with the page files. |
@@ -78,7 +79,7 @@ The `Dockerfile` at the repository root builds the relay image:
 
 ```
 docker build -t voicegate-relay .
-docker run -d -p 8080:8080 \
+docker run -d -p 8080:8080 -v voicegate-data:/app/data \
   -e RELAY_SECRET=change-me-to-a-long-random-string-1 \
   -e BACKEND_SECRET=change-me-to-a-long-random-string-2 \
   -e BRAND_NAME="Example Voice" \
@@ -126,6 +127,7 @@ The page needs WebCodecs with Opus for audio, and picture in picture to keep a p
 ## Privacy
 
 - Audio passes through the relay and is never decoded or stored, there or on the game servers.
+- The relay keeps the UUIDs of players who unlinked or linked again in the last 7 days, with the time, in `revoked.txt`.
 - The page stores its resume token, language, talk mode and volumes in the browser's local storage. Unlinking removes the token.
 - The page loads nothing from other sites, except fonts from Google Fonts when `BRAND_FONT_DISPLAY` or `BRAND_FONT_BODY` is set, and the logo from `BRAND_LOGO_URL` when set.
 

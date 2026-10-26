@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /** Signed token that lets a browser resume as a linked player for 7 days without a new code. */
 public final class ResumeToken {
-    private static final long TTL_MILLIS = 7L * 24 * 60 * 60 * 1000;
+    public static final long TTL_MILLIS = 7L * 24 * 60 * 60 * 1000;
     private static final int MIN_SECRET_BYTES = 32;
     private static final int PAYLOAD_BYTES = Uuids.BYTES + Long.BYTES;
     private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
@@ -20,6 +20,9 @@ public final class ResumeToken {
 
     private final SecretKeySpec key;
     private final Clock clock;
+
+    /** A verified token: who it is for and when it was issued. */
+    public record Claim(UUID player, long issuedAt) { }
 
     public ResumeToken(byte[] secret, Clock clock) {
         if (secret.length < MIN_SECRET_BYTES) {
@@ -37,7 +40,7 @@ public final class ResumeToken {
         return payload + "." + ENCODER.encodeToString(sign(payload));
     }
 
-    public Optional<UUID> verify(String token) {
+    public Optional<Claim> verify(String token) {
         if (token == null) return Optional.empty();
         int dot = token.indexOf('.');
         if (dot < 0) return Optional.empty();
@@ -53,7 +56,8 @@ public final class ResumeToken {
         if (!MessageDigest.isEqual(signature, sign(payload)) || body.length != PAYLOAD_BYTES) return Optional.empty();
         ByteBuffer buf = ByteBuffer.wrap(body);
         UUID player = Uuids.read(buf);
-        return clock.nowMillis() > buf.getLong() ? Optional.empty() : Optional.of(player);
+        long expiresAt = buf.getLong();
+        return clock.nowMillis() > expiresAt ? Optional.empty() : Optional.of(new Claim(player, expiresAt - TTL_MILLIS));
     }
 
     private byte[] sign(String payload) {

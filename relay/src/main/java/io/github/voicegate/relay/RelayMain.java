@@ -4,7 +4,9 @@ import io.github.voicegate.core.Clock;
 import io.github.voicegate.core.LinkCodes;
 import io.github.voicegate.core.ResumeToken;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.Map;
@@ -22,8 +24,9 @@ public final class RelayMain {
         byte[] backendSecret = secret(env, "BACKEND_SECRET");
         Path webRoot = Path.of(env.getOrDefault("WEB_ROOT", "/app/web"));
         RelayServer.Brand brand = brand(env);
+        Revocations revocations = revocations(Path.of(env.getOrDefault("DATA_DIR", "/app/data")));
 
-        Hub hub = new Hub(new LinkCodes(Clock.SYSTEM, new SecureRandom()), new ResumeToken(relaySecret, Clock.SYSTEM), Clock.SYSTEM);
+        Hub hub = new Hub(new LinkCodes(Clock.SYSTEM, new SecureRandom()), new ResumeToken(relaySecret, Clock.SYSTEM), revocations, Clock.SYSTEM);
         RelayServer server = new RelayServer(port, hub, backendSecret, webRoot, brand);
         server.start();
         Runtime.getRuntime().addShutdownHook(new Thread(server::stop, "voicegate-shutdown"));
@@ -44,6 +47,17 @@ public final class RelayMain {
             return RelayServer.Brand.fromEnv(env);
         } catch (IllegalArgumentException e) {
             return exit(e.getMessage());
+        }
+    }
+
+    private static Revocations revocations(Path dataDir) {
+        if (!Files.isDirectory(dataDir) || !Files.isWritable(dataDir)) {
+            return exit("DATA_DIR " + dataDir + " must be a writable directory");
+        }
+        try {
+            return new Revocations(dataDir.resolve("revoked.txt"), Clock.SYSTEM);
+        } catch (IOException e) {
+            return exit("Could not read " + dataDir.resolve("revoked.txt") + ": " + e);
         }
     }
 

@@ -21,7 +21,7 @@ class ResumeTokenTest {
     @Test
     void verifiesOwnToken() {
         ResumeToken tokens = new ResumeToken(SECRET, clock);
-        assertEquals(Optional.of(PLAYER), tokens.verify(tokens.issue(PLAYER)));
+        assertEquals(Optional.of(new ResumeToken.Claim(PLAYER, now)), tokens.verify(tokens.issue(PLAYER)));
     }
 
     @Test
@@ -38,7 +38,7 @@ class ResumeTokenTest {
         ResumeToken tokens = new ResumeToken(SECRET, clock);
         String token = tokens.issue(PLAYER);
         now += SEVEN_DAYS;
-        assertEquals(Optional.of(PLAYER), tokens.verify(token));
+        assertTrue(tokens.verify(token).isPresent());
         now += 1;
         assertTrue(tokens.verify(token).isEmpty());
     }

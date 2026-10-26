@@ -60,7 +60,7 @@ class RelayServerTest {
 
     private void start(RelayServer.Brand brand, Duration helloTimeout, int browserQueue) throws Exception {
         Files.writeString(web.resolve("index.html"), "<p>voice page</p>");
-        Hub hub = new Hub(new LinkCodes(Clock.SYSTEM, new Random(7)), tokens, Clock.SYSTEM);
+        Hub hub = new Hub(new LinkCodes(Clock.SYSTEM, new Random(7)), tokens, new Revocations(web.resolve("revoked.txt"), Clock.SYSTEM), Clock.SYSTEM);
         server = new RelayServer(0, hub, SECRET.getBytes(StandardCharsets.UTF_8), web, brand, helloTimeout, browserQueue);
         server.start();
     }

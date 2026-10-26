@@ -316,7 +316,8 @@ class Bench:
 
     def start_relay(self):
         self.relay_runs += 1
-        env = dict(os.environ, PORT=str(RELAY_PORT), RELAY_SECRET=RELAY_SECRET, BACKEND_SECRET=BACKEND_SECRET, WEB_ROOT=str(project / "web"))
+        env = dict(os.environ, PORT=str(RELAY_PORT), RELAY_SECRET=RELAY_SECRET, BACKEND_SECRET=BACKEND_SECRET, WEB_ROOT=str(project / "web"),
+                   DATA_DIR=str(self.dir))
         lib = project / "relay" / "build" / "install" / "relay" / "lib"
         self.relay = Proc([args.java, "-Xmx256m", "-cp", str(lib / "*"), "io.github.voicegate.relay.RelayMain"], self.dir,
                           self.dir / f"relay-{self.relay_runs}.log", env)

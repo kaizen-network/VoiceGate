@@ -33,6 +33,7 @@ public final class Hub {
 
     private final LinkCodes codes;
     private final ResumeToken tokens;
+    private final Revocations revocations;
     private final Clock clock;
     private final Map<String, BackendLink> backends = new HashMap<>();
     // Kept while the player is on a backend or bound to a session, so the name survives a quit.
@@ -41,9 +42,10 @@ public final class Hub {
     private final Map<UUID, Session> bound = new HashMap<>();
     private long limited;
 
-    public Hub(LinkCodes codes, ResumeToken tokens, Clock clock) {
+    public Hub(LinkCodes codes, ResumeToken tokens, Revocations revocations, Clock clock) {
         this.codes = codes;
         this.tokens = tokens;
+        this.revocations = revocations;
         this.clock = clock;
     }
 
@@ -102,6 +104,8 @@ public final class Hub {
                 if (s.player == null) sendCode(s);
             }
             case "unlink" -> {
+                // Also voids the token, so a copy of it kept elsewhere cannot rejoin.
+                if (s.player != null) revocations.revoke(s.player, clock.nowMillis());
                 unbind(s);
                 codes.dropSession(link.id());
             }
@@ -178,7 +182,11 @@ public final class Hub {
         reply.addProperty("ok", reason == null);
         if (reason != null) reply.addProperty("reason", reason);
         link.sendText(reply.toString());
-        if (s != null) bind(s, uuid, tokens.issue(uuid));
+        if (s != null) {
+            // A fresh link voids older tokens, so a player whose token leaked can cut it off by linking again in game.
+            revocations.revoke(uuid, clock.nowMillis() - 1);
+            bind(s, uuid, tokens.issue(uuid));
+        }
     }
 
     private void hello(BrowserLink link, JsonObject msg) {
@@ -187,13 +195,13 @@ public final class Hub {
                 new Session.Bucket(CONTROL_PER_SECOND, CONTROL_BURST, clock.nowMillis())));
         unbind(s);
         String token = str(msg, "token");
-        Optional<UUID> player = tokens.verify(token);
-        if (player.isEmpty()) {
+        Optional<ResumeToken.Claim> claim = tokens.verify(token);
+        if (claim.isEmpty() || revocations.isRevoked(claim.get().player(), claim.get().issuedAt())) {
             sendCode(s);
             return;
         }
         codes.dropSession(link.id());
-        bind(s, player.get(), token);
+        bind(s, claim.get().player(), token);
     }
 
     private void sendCode(Session s) {

@@ -9,8 +9,11 @@ import io.github.voicegate.core.LinkCodes;
 import io.github.voicegate.core.MicFrame;
 import io.github.voicegate.core.ResumeToken;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -32,7 +35,18 @@ class HubTest {
     private long now = 1_700_000_000_000L;
     private final Clock clock = () -> now;
     private final ResumeToken tokens = new ResumeToken(new byte[32], clock);
-    private final Hub hub = new Hub(new LinkCodes(clock, new Random(42)), tokens, clock);
+    private final Path dir;
+    private Hub hub;
+
+    HubTest(@TempDir Path dir) throws IOException {
+        this.dir = dir;
+        hub = newHub();
+    }
+
+    /** A hub as after a relay restart: same token secret and data folder, nothing in memory. */
+    private Hub newHub() throws IOException {
+        return new Hub(new LinkCodes(clock, new Random(42)), tokens, new Revocations(dir.resolve("revoked.txt"), clock), clock);
+    }
 
     private static final class FakeBackend implements BackendLink {
         final String server;
@@ -145,7 +159,7 @@ class HubTest {
         assertEquals("linked", linked.get("t").getAsString());
         assertEquals(STEVE.toString(), linked.get("uuid").getAsString());
         assertEquals("Steve", linked.get("name").getAsString());
-        assertEquals(Optional.of(STEVE), tokens.verify(linked.get("token").getAsString()));
+        assertEquals(Optional.of(STEVE), tokens.verify(linked.get("token").getAsString()).map(ResumeToken.Claim::player));
         assertEquals("status", browser.texts.get(2).get("t").getAsString());
         assertStatus(browser, "ready", "survival");
     }
@@ -379,7 +393,49 @@ class HubTest {
         assertTrue(a.frames.isEmpty());
         presence(a, STEVE, "ready");
         assertEquals(1, a.sent("enable").size());
-        assertEquals(Optional.of(STEVE), tokens.verify(token));
+    }
+
+    @Test
+    void unlinkedTokenCannotRejoinEvenAfterRestart() throws IOException {
+        presence(backend("survival"), STEVE, "ready");
+        String token = tokens.issue(STEVE);
+        FakeBrowser browser = new FakeBrowser("b1");
+        hub.onBrowserText(browser, json("{\"t\":\"hello\",\"v\":1,\"token\":\"" + token + "\"}"));
+        hub.onBrowserText(browser, json("{\"t\":\"unlink\"}"));
+        now += 1000;
+
+        FakeBrowser copy = new FakeBrowser("b2");
+        hub.onBrowserText(copy, json("{\"t\":\"hello\",\"v\":1,\"token\":\"" + token + "\"}"));
+        assertTrue(copy.sent("linked").isEmpty());
+        assertEquals(1, copy.sent("code").size());
+
+        hub = newHub();
+        FakeBrowser later = new FakeBrowser("b3");
+        hub.onBrowserText(later, json("{\"t\":\"hello\",\"v\":1,\"token\":\"" + token + "\"}"));
+        assertTrue(later.sent("linked").isEmpty());
+
+        // Tokens issued after the unlink still work.
+        assertEquals(1, resumed("b4", STEVE).sent("linked").size());
+    }
+
+    @Test
+    void newLinkVoidsOlderTokens() {
+        FakeBackend a = backend("survival");
+        presence(a, STEVE, "ready");
+        String old = tokens.issue(STEVE);
+        now += 1000;
+        FakeBrowser browser = new FakeBrowser("b1");
+        hub.onBrowserText(browser, json("{\"t\":\"hello\",\"v\":1}"));
+        String code = browser.sent("code").getFirst().get("code").getAsString();
+        hub.onBackendText(a, json("{\"t\":\"link\",\"uuid\":\"" + STEVE + "\",\"name\":\"Steve\",\"code\":\"" + code + "\"}"));
+        String fresh = browser.sent("linked").getFirst().get("token").getAsString();
+
+        FakeBrowser stale = new FakeBrowser("b2");
+        hub.onBrowserText(stale, json("{\"t\":\"hello\",\"v\":1,\"token\":\"" + old + "\"}"));
+        assertTrue(stale.sent("linked").isEmpty());
+        FakeBrowser same = new FakeBrowser("b3");
+        hub.onBrowserText(same, json("{\"t\":\"hello\",\"v\":1,\"token\":\"" + fresh + "\"}"));
+        assertEquals(1, same.sent("linked").size());
     }
 
     @Test

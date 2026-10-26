@@ -8,6 +8,7 @@ import io.github.voicegate.core.LinkCodes;
 import io.github.voicegate.core.ResumeToken;
 import io.github.voicegate.relay.Hub;
 import io.github.voicegate.relay.RelayServer;
+import io.github.voicegate.relay.Revocations;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -60,7 +61,7 @@ class RelayClientTest {
 
     private void startRelay(int port) throws Exception {
         Files.writeString(web.resolve("index.html"), "<p>voice page</p>");
-        Hub hub = new Hub(new LinkCodes(Clock.SYSTEM, new Random(7)), tokens, Clock.SYSTEM);
+        Hub hub = new Hub(new LinkCodes(Clock.SYSTEM, new Random(7)), tokens, new Revocations(web.resolve("revoked.txt"), Clock.SYSTEM), Clock.SYSTEM);
         relay = new RelayServer(port, hub, SECRET.getBytes(StandardCharsets.UTF_8), web, RelayServer.Brand.fromEnv(Map.of()));
         relay.start();
     }
