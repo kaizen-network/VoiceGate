@@ -27,6 +27,7 @@
     <p class="notice notice-warn" id="notice-mic-device" data-i18n="noticeMicDevice" hidden></p>
     <p class="notice" id="notice-reconnect" data-i18n="noticeReconnect" hidden></p>
   </div>
+  <button class="button button-small mic-retry" id="mic-retry" type="button" data-i18n="micRetry" hidden></button>
 
   <section class="screen center" id="screen-start" data-title="startTitle">
     <h1 tabindex="-1" data-i18n="startTitle"></h1>
@@ -51,7 +52,7 @@
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="6.5" height="5" rx="1"/></svg>
       <span data-i18n="pip"></span>
     </button>
-    <p class="hint" id="code-pip-hint" data-i18n="pipHint" hidden></p>
+    <p class="hint pip-hint" data-i18n="pipHint" hidden></p>
   </section>
 
   <section class="screen center" id="screen-waiting" data-title="waitingTitle" hidden>
@@ -62,6 +63,7 @@
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="6.5" height="5" rx="1"/></svg>
       <span data-i18n="pip"></span>
     </button>
+    <p class="hint pip-hint" data-i18n="pipHintLive" hidden></p>
   </section>
 
   <section class="screen center" id="screen-mod" data-title="modTitle" hidden>
@@ -75,6 +77,13 @@
     <h1 tabindex="-1" data-i18n="replacedTitle"></h1>
     <p class="lede" data-i18n="replacedBody"></p>
     <button class="button" id="take-over" type="button" data-i18n="replacedButton" data-focus></button>
+  </section>
+
+  <section class="screen center" id="screen-outdated" data-title="outdatedTitle" hidden>
+    <div class="beacon beacon-quiet" aria-hidden="true"></div>
+    <h1 tabindex="-1" data-i18n="outdatedTitle"></h1>
+    <p class="lede" data-i18n="outdatedBody"></p>
+    <button class="button" id="reload" type="button" data-i18n="outdatedButton" data-focus></button>
   </section>
 
   <section class="screen center" id="screen-unsupported" data-title="unsupportedTitle" hidden>
@@ -107,6 +116,7 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="6.5" height="5" rx="1"/></svg>
             <span data-i18n="pip"></span>
           </button>
+          <p class="hint pip-hint" data-i18n="pipHintLive" hidden></p>
         </div>
       </div>
       <section class="block talk-mode" id="talk-mode" aria-labelledby="mode-title">
@@ -191,6 +201,7 @@
       </span>
       <button class="button button-small join" type="button"></button>
     </div>
+    <p class="hint group-note" hidden></p>
     <form class="join-form" hidden>
       <label class="field"><span class="password-label"></span>
         <input type="password" maxlength="24" autocomplete="off" required></label>

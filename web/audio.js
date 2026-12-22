@@ -107,10 +107,14 @@ export async function prepare() {
         worklet.port.onmessage = (event) => onMicFrame(event.data);
         navigator.mediaDevices.addEventListener('devicechange', () => fillDevices().catch(() => { }));
     }
-    // Not active once every track ended, for example when the microphone was unplugged.
-    if (!stream || !stream.active) await acquire();
-    ui.setMicError(false);
-    await fillDevices();
+    try {
+        // Not active once every track ended, for example when the microphone was unplugged.
+        if (!stream || !stream.active) await acquire();
+        ui.setMicError(false);
+    } finally {
+        // Also after a failure, so the player can pick another microphone.
+        await fillDevices().catch(() => { });
+    }
 }
 
 export function start(socket, pageUi) {
@@ -242,10 +246,17 @@ async function acquire() {
         return;
     }
     stream = opened;
-    // An unplugged microphone ends its track (stop() does not fire this); the page says so, and picking a device opens a new one.
+    // An unplugged microphone or a headset that lost its connection ends the track (stop() does not fire this). The player may be in the game and unable to act, so the page goes on with the default microphone. One that ends at once is broken and is only reported.
+    const openedAt = performance.now();
     for (const track of opened.getAudioTracks()) {
         track.addEventListener('ended', () => {
-            if (stream === opened) ui.setMicError(true);
+            if (stream !== opened) return;
+            if (performance.now() - openedAt < 3000) {
+                ui.setMicError(true);
+                return;
+            }
+            ui.micSelect.value = '';
+            acquire().then(() => ui.setMicError(false), () => ui.setMicError(true));
         });
     }
     source = ctx.createMediaStreamSource(opened);

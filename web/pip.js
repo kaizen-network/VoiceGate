@@ -44,11 +44,12 @@ export function init(pageUi, liveView) {
     draw();
 }
 
-/** While voice is on, the window's play and pause buttons unmute and mute: the only control a phone player can reach from the game. */
+/** While voice is on, the window's play and pause buttons switch mute: the only control a phone player can reach from the game. */
 export function mediaKeys(on, muted = false) {
     if (!('mediaSession' in navigator)) return;
-    for (const [action, mute] of [['play', false], ['pause', true]]) {
-        try { navigator.mediaSession.setActionHandler(action, on ? () => ui.setMuted(mute) : null); } catch { }
+    // Both switch, because the window can keep showing pause: its video never stops, muted or not.
+    for (const action of ['play', 'pause']) {
+        try { navigator.mediaSession.setActionHandler(action, on ? () => ui.setMuted(!ui.state.muted) : null); } catch { }
     }
     navigator.mediaSession.playbackState = on ? (muted ? 'paused' : 'playing') : 'none';
 }
@@ -70,6 +71,10 @@ function draw() {
     if (!ui) return;
     const s = ui.state;
     const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#5b8def';
+    if (s.reconnecting) {
+        wrap(ui.t('noticeReconnect'), 26, 60);
+        return;
+    }
     if (s.screen === 'code' && s.code) {
         line(ui.t('codeTitle'), PAD, 30, 16, DIM);
         line(s.code.slice(0, 3) + ' ' + s.code.slice(3), PAD, 92, 60, FG, '800');
@@ -81,17 +86,21 @@ function draw() {
     }
     if (s.screen !== 'live') {
         const title = {start: 'startConnecting', waiting: 'waitingTitle', mod: 'modTitle', replaced: 'replacedTitle',
-            unsupported: 'unsupportedTitle'}[s.screen] ?? 'startConnecting';
+            outdated: 'outdatedTitle', unsupported: 'unsupportedTitle'}[s.screen] ?? 'startConnecting';
         wrap(ui.t(title), 26, 60);
         if (s.server) line(s.server, PAD, H - PAD, 15, DIM);
         return;
     }
-    mic(PAD, 18, s.muted, accent);
-    g.fillStyle = 'rgba(255,255,255,0.14)';
-    g.fillRect(56, 30, W - 56 - PAD, 12);
-    if (!s.muted) {
-        g.fillStyle = accent;
-        g.fillRect(56, 30, (W - 56 - PAD) * Math.max(0, Math.min(1, view.level)), 12);
+    mic(PAD, 18, s.muted || s.noMic, accent);
+    if (s.noMic) {
+        line(ui.t('pipNoMic'), 56, 42, 18, OFF, '700');
+    } else {
+        g.fillStyle = 'rgba(255,255,255,0.14)';
+        g.fillRect(56, 30, W - 56 - PAD, 12);
+        if (!s.muted) {
+            g.fillStyle = accent;
+            g.fillRect(56, 30, (W - 56 - PAD) * Math.max(0, Math.min(1, view.level)), 12);
+        }
     }
     if (view.speakers.length) {
         view.speakers.slice(0, 3).forEach((name, i) => line(name, PAD, 86 + i * 26, 21, FG, '700'));

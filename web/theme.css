@@ -172,6 +172,7 @@ button:disabled { cursor: progress; }
   text-wrap: pretty;
 }
 .notice-warn { background: var(--warn-bg); color: var(--ink); }
+.mic-retry { align-self: center; margin-top: 8px; }
 
 h1 {
   margin: 0 0 0.5rem;
@@ -418,6 +419,7 @@ kbd {
 }
 
 .side { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
+.side .hint { flex-basis: 100%; text-align: center; }
 
 .toggle {
   display: flex;
@@ -602,6 +604,7 @@ output { color: var(--muted); font-size: 0.875rem; font-variant-numeric: tabular
   .controls { flex-direction: row; justify-content: flex-start; gap: 2.5rem; }
   .orb-mic { margin: 30px; }
   .side { flex-direction: column; align-items: flex-start; justify-content: flex-start; }
+  .side .hint { flex-basis: auto; text-align: left; }
 }
 
 @media (min-width: 60rem) {

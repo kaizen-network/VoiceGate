@@ -9,7 +9,11 @@ const COMMAND = /^[a-z0-9_-]{1,32}$/;
 const DARK_TEXT = '#15181c';
 const hasMic = Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 const SYSTEM_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif';
-const isPhone = navigator.userAgentData ? navigator.userAgentData.mobile : /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+// Also true for tablets, which open pages as a desktop browser would and give themselves away only by being touched.
+const isPhone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || matchMedia('(hover: none) and (pointer: coarse)').matches;
+// Two missed answers count as a dead connection, so it takes 8 to 12 seconds to notice.
+const PING_EVERY = 4000;
+const MAX_UNANSWERED = 2;
 
 // Storage can throw in private windows or with site data blocked; the page then simply forgets.
 const store = {
@@ -41,13 +45,19 @@ const st = {
     recent: [],
     micDeviceError: false,
 };
-let caps = {opus: true, pip: false};
+// pip is null until the browser has answered.
+let caps = {opus: true, pip: null};
 let ws = null;
 let started = false;
 let failures = 0;
 let retryTimer = null;
 let audioOn = false;
-let sentToken = false;
+// The token this page is linked with. Read from storage only on a tap: a tab left on its code screen must not pick up the token of the tab in use and take voice from it when it reconnects.
+let token = null;
+// What the player last chose here, or null to follow the game server. A new server or a reconnect starts out not deafened.
+let deafenChoice = null;
+let unanswered = 0;
+let codeAsked = false;
 let groupTimer = null;
 let openJoin = null;
 const speakerNames = new Map();
@@ -76,7 +86,8 @@ const ui = {
     },
     get state() {
         return {screen: st.screen, code: st.code, expiresAt: st.expiresAt, name: st.name, server: st.server,
-            group: st.group ? st.group.name : null, muted: st.muted, deafened: st.deafened, lang: st.lang, command: st.command};
+            group: st.group ? st.group.name : null, muted: st.muted, deafened: st.deafened, lang: st.lang, command: st.command,
+            reconnecting: st.reconnecting, noMic: !hasMic || st.micBlocked || st.micDeviceError};
     },
     setLevel(level) {
         $('mute').style.setProperty('--level', String(Math.max(0, Math.min(1, Number(level) || 0))));
@@ -115,16 +126,16 @@ function connect() {
     const sock = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws');
     sock.binaryType = 'arraybuffer';
     ws = sock;
+    unanswered = 0;
     sock.onopen = () => {
         if (ws !== sock) return;
-        const token = store.get('voice.token');
-        sentToken = Boolean(token);
         const hello = {t: 'hello', v: 1, lang: st.lang};
         if (token) hello.token = token;
         sock.send(JSON.stringify(hello));
     };
     sock.onmessage = (event) => {
         if (ws !== sock) return;
+        unanswered = 0;
         if (typeof event.data !== 'string') {
             audio.onBinary(event.data);
             return;
@@ -133,35 +144,65 @@ function connect() {
         try { msg = JSON.parse(event.data); } catch { return; }
         onMessage(msg);
     };
-    sock.onclose = (event) => {
-        if (ws !== sock) return;
-        ws = null;
-        stopAudio();
-        if (event.code === 4002) {
-            replaced();
-            return;
-        }
-        if (!started) return;
-        st.reconnecting = true;
-        render();
-        retryTimer = setTimeout(connect, BACKOFF[Math.min(failures++, BACKOFF.length - 1)]);
-    };
+    sock.onclose = (event) => lost(sock, event.code);
 }
+
+function lost(sock, code) {
+    if (ws !== sock) return;
+    ws = null;
+    sock.close();
+    stopAudio();
+    if (code === 4002) {
+        replaced();
+        return;
+    }
+    if (code === 4004) {
+        ended('outdated');
+        return;
+    }
+    if (!started) return;
+    st.reconnecting = true;
+    render();
+    retryTimer = setTimeout(connect, BACKOFF[Math.min(failures++, BACKOFF.length - 1)]);
+}
+
+// A phone that changes network can keep a dead connection for minutes without the browser saying so.
+setInterval(() => {
+    if (!ws) return;
+    if (unanswered >= MAX_UNANSWERED) {
+        lost(ws, 0);
+        return;
+    }
+    unanswered++;
+    send({t: 'ping'});
+}, PING_EVERY);
+addEventListener('online', () => {
+    if (!st.reconnecting || ws) return;
+    failures = 0;
+    connect();
+});
 
 function onMessage(msg) {
     switch (msg.t) {
         case 'code':
-            // A stored token that the relay answered with a code is no longer valid.
-            if (sentToken) store.remove('voice.token');
-            sentToken = false;
+            // No longer linked: the token was refused, or the player unlinked this page from the game.
+            if (token && store.get('voice.token') === token) store.remove('voice.token');
+            token = null;
+            forget();
             st.code = String(msg.code ?? '');
+            codeAsked = false;
+            // The same screen with other digits: a screen reader would not notice.
+            if (st.screen === 'code') announce(codeLabel());
             // The relay's expiresAt is on the relay's clock and a phone clock can be minutes off, so count the TTL from now.
             st.expiresAt = Date.now() + CODE_TTL;
             healthy();
             show('code');
             break;
         case 'linked':
-            if (typeof msg.token === 'string') store.set('voice.token', msg.token);
+            if (typeof msg.token === 'string') {
+                token = msg.token;
+                store.set('voice.token', token);
+            }
             st.name = typeof msg.name === 'string' ? msg.name : null;
             st.code = null;
             healthy();
@@ -175,8 +216,14 @@ function onMessage(msg) {
         case 'vstate':
             st.group = msg.group && typeof msg.group.id === 'string' ? msg.group : null;
             st.groups = Array.isArray(msg.groups) ? msg.groups : [];
-            st.deafened = msg.disabled === true;
-            audio.setDeafened(st.deafened);
+            if (deafenChoice === null) {
+                st.deafened = msg.disabled === true;
+                audio.setDeafened(st.deafened);
+                // Deafened on the page this one took over from; from here on this page keeps it that way.
+                if (st.deafened) deafenChoice = true;
+            } else if (msg.disabled !== deafenChoice) {
+                send({t: 'deafen', on: deafenChoice});
+            }
             render();
             break;
         case 'groupResult':
@@ -235,13 +282,30 @@ function stopAudio() {
 }
 
 function replaced() {
+    // The tab that took over may deafen or undeafen in the meantime.
+    deafenChoice = null;
+    ended('replaced');
+}
+
+/** Stops without trying again and shows why. */
+function ended(screen) {
     started = false;
     clearTimeout(retryTimer);
     stopAudio();
     audio.release();
     st.connecting = false;
     st.reconnecting = false;
-    show('replaced');
+    show(screen);
+}
+
+/** Drops everything that belonged to the linked player. */
+function forget() {
+    stopAudio();
+    speakerNames.clear();
+    deafenChoice = null;
+    st.deafened = false;
+    audio.setDeafened(false);
+    Object.assign(st, {name: null, server: null, group: null, groups: [], speakers: [], groupError: null});
 }
 
 function hangUp() {
@@ -276,20 +340,25 @@ function begin() {
     pipFromTap();
     st.connecting = true;
     st.micBlocked = false;
+    token = store.get('voice.token');
     render();
     prepareAndConnect();
 }
 
-async function prepareAndConnect() {
-    if (hasMic) {
-        try {
-            await audio.prepare();
-        } catch (e) {
-            // Listening still works without a microphone, so the page goes on and says why nobody hears the player.
-            st.micBlocked = !e || e.name === 'NotAllowedError' || e.name === 'SecurityError';
-            st.micDeviceError = !st.micBlocked;
-        }
+async function openMic() {
+    try {
+        await audio.prepare();
+        st.micBlocked = false;
+    } catch (e) {
+        // Listening still works without a microphone, so the page goes on and says why nobody hears the player.
+        st.micBlocked = !e || e.name === 'NotAllowedError' || e.name === 'SecurityError';
+        st.micDeviceError = !st.micBlocked;
     }
+    render();
+}
+
+async function prepareAndConnect() {
+    if (hasMic) await openMic();
     started = true;
     connect();
 }
@@ -301,6 +370,7 @@ function setMuted(on) {
 }
 
 function setDeafened(on) {
+    deafenChoice = on;
     st.deafened = on;
     send({t: 'deafen', on});
     audio.setDeafened(on);
@@ -310,11 +380,11 @@ function setDeafened(on) {
 function unlink() {
     send({t: 'unlink'});
     store.remove('voice.token');
+    token = null;
     hangUp();
     audio.release();
-    speakerNames.clear();
-    Object.assign(st, {name: null, server: null, group: null, groups: [], speakers: [], code: null, groupError: null,
-        connecting: false, reconnecting: false, micDeviceError: false});
+    forget();
+    Object.assign(st, {code: null, connecting: false, reconnecting: false, micDeviceError: false});
     show('start');
 }
 
@@ -417,11 +487,14 @@ function render() {
     for (const section of document.querySelectorAll('.screen')) section.hidden = section.id !== 'screen-' + st.screen;
 
     const usable = st.screen !== 'unsupported';
-    $('notice-pip').hidden = !(usable && isPhone && !caps.pip);
+    $('notice-pip').hidden = !(usable && isPhone && caps.pip === false);
     $('notice-no-mic').hidden = !(usable && !hasMic);
-    $('notice-mic').hidden = !(usable && st.micBlocked);
-    $('notice-mic-device').hidden = !(usable && st.micDeviceError);
+    // Elsewhere the microphone is not in use, and the start button opens it by itself.
+    const micWanted = ['code', 'waiting', 'live'].includes(st.screen);
+    $('notice-mic').hidden = !(micWanted && st.micBlocked);
+    $('notice-mic-device').hidden = !(micWanted && st.micDeviceError);
     $('notice-reconnect').hidden = !st.reconnecting;
+    $('mic-retry').hidden = !(micWanted && hasMic && (st.micBlocked || st.micDeviceError));
     setText($('unsupported-title'), t(isSecureContext ? 'unsupportedTitle' : 'insecureTitle'));
     setText($('unsupported-body'), t(isSecureContext ? 'unsupportedBody' : 'insecureBody'));
 
@@ -440,10 +513,13 @@ function render() {
         step.replaceChildren(text);
     }
     renderCode();
-    for (const button of document.querySelectorAll('.pip-open')) button.hidden = !caps.pip;
-    // On a phone the window is what keeps the code in sight over the game, and the start tap may not have opened it.
-    $('code-pip').classList.toggle('prominent', isPhone);
-    $('code-pip-hint').hidden = !(isPhone && caps.pip);
+    // On a phone the window is what keeps the page alive behind the game, and it can be missing: the start tap may not have opened it, or the player closed it.
+    const pipNeeded = Boolean(isPhone && caps.pip && !document.pictureInPictureElement);
+    for (const button of document.querySelectorAll('.pip-open')) {
+        button.hidden = !caps.pip;
+        button.classList.toggle('prominent', pipNeeded);
+    }
+    for (const hint of document.querySelectorAll('.pip-hint')) hint.hidden = !pipNeeded;
 
     $('live-as').hidden = !st.name;
     $('live-as').textContent = st.name ? t('liveAs', {name: st.name}) : '';
@@ -464,8 +540,7 @@ function renderCode() {
     const code = st.code ?? '';
     $('code-a').textContent = code.slice(0, 3);
     $('code-b').textContent = code.slice(3);
-    // Spaced digits so screen readers read them one by one.
-    $('code').setAttribute('aria-label', t('codeLabel', {digits: code.split('').join(' ')}));
+    $('code').setAttribute('aria-label', codeLabel());
     const left = Math.max(0, Math.min(CODE_TTL, st.expiresAt - Date.now()));
     const expired = left <= 0;
     const seconds = Math.ceil(left / 1000);
@@ -474,6 +549,16 @@ function renderCode() {
     $('code').classList.toggle('expired', expired);
     $('drain').style.setProperty('--left', String(left / CODE_TTL));
     $('new-code').hidden = !expired;
+    // Asked for by itself, because a player reading the code off the floating window cannot tap the button.
+    if (expired && code && !codeAsked && ws) {
+        codeAsked = true;
+        send({t: 'newCode'});
+    }
+}
+
+/** Spaced digits so screen readers read them one by one. */
+function codeLabel() {
+    return t('codeLabel', {digits: (st.code ?? '').split('').join(' ')});
 }
 
 function setText(el, text) {
@@ -562,6 +647,11 @@ function renderGroups() {
         } else {
             join.addEventListener('click', () => groupOp({op: 'join', id: g.id, password: ''}));
         }
+        // Its password is known only to the mod.
+        join.hidden = g.joinable === false;
+        const note = li.querySelector('.group-note');
+        note.hidden = !join.hidden;
+        note.textContent = t('groupModOnly');
         return li;
     }));
     if (openJoin) {
@@ -663,6 +753,9 @@ $('start').addEventListener('click', begin);
 $('new-code').addEventListener('click', () => send({t: 'newCode'}));
 // The microphone was let go when another tab took over, so taking it back is a start tap like the first one.
 $('take-over').addEventListener('click', begin);
+$('reload').addEventListener('click', () => location.reload());
+$('mic-retry').addEventListener('click', openMic);
+for (const type of ['enterpictureinpicture', 'leavepictureinpicture']) document.addEventListener(type, render, true);
 $('mute').addEventListener('click', () => setMuted(!st.muted));
 $('deafen').addEventListener('click', () => setDeafened(!st.deafened));
 for (const radio of document.querySelectorAll('input[name="mode"]')) radio.addEventListener('change', () => setMode(radio.value));
