@@ -279,8 +279,8 @@ public final class RelayServer {
                 files.hostedPath = "/";
                 files.directory = webRoot.toAbsolutePath().toString();
                 files.location = Location.EXTERNAL;
-                // Not the default max-age=0: Cloudflare may raise that to days, and players would keep an old page after an update.
-                files.headers = Map.of("Cache-Control", "no-cache");
+                // Not no-cache or max-age=0: Cloudflare's Browser Cache TTL raises those to days, and players would keep an old page after an update.
+                files.headers = Map.of("Cache-Control", "no-store");
             });
             cfg.jetty.modifyWebSocketServletFactory(factory -> {
                 factory.setIdleTimeout(Duration.ofSeconds(120));
