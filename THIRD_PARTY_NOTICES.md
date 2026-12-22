@@ -12,22 +12,22 @@ The relay (the `relay` distribution and the Docker image) ships these libraries 
 
 | Bundled library | Version | License |
 | --- | --- | --- |
-| Javalin | 7.2.3 | Apache-2.0 |
-| Eclipse Jetty (server, servlet, WebSocket and their EE10 modules) | 12.1.12 | EPL-2.0 or Apache-2.0 |
+| Javalin | 7.3.0 | Apache-2.0 |
+| Eclipse Jetty (server, servlet, WebSocket and their EE10 modules) | 12.1.15 | EPL-2.0 or Apache-2.0 |
 | Jakarta Servlet API | 6.0.0 | EPL-2.0 or GPL-2.0 with Classpath-exception-2.0 |
 | Jakarta Annotations API | 2.1.1 | EPL-2.0 or GPL-2.0 with Classpath-exception-2.0 |
 | Jakarta Interceptors API | 2.1.0 | EPL-2.0 or GPL-2.0 with Classpath-exception-2.0 |
 | Jakarta Transactions API | 2.0.1 | EPL-2.0 or GPL-2.0 with Classpath-exception-2.0 |
 | Jakarta Contexts and Dependency Injection API and Language Model | 4.0.1 | Apache-2.0 |
 | Jakarta Dependency Injection API | 2.0.1 | Apache-2.0 |
-| ASM (asm, asm-commons, asm-tree) | 9.10.1 | BSD-3-Clause |
+| ASM (asm, asm-commons, asm-tree) | 9.11.1 | BSD-3-Clause |
 | Kotlin Standard Library | 2.2.20 | Apache-2.0 |
 | JetBrains Annotations | 13.0 | Apache-2.0 |
 | Gson | 2.14.0 | Apache-2.0 |
 | Error Prone Annotations | 2.48.0 | Apache-2.0 |
-| SLF4J API and SLF4J Simple | 2.0.18 | MIT |
+| SLF4J API and SLF4J Simple | 2.0.20 | MIT |
 
-The Docker image is built on `eclipse-temurin:25.0.4_7-jre`. The Java runtime and the system files in that base image keep their own licenses.
+The Docker image is built on `eclipse-temurin:25.0.5.1_2-jre`. The Java runtime and the system files in that base image keep their own licenses.
 
 ## Page
 
