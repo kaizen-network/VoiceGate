@@ -18,7 +18,7 @@ aliases:
 page-url: "https://voice.example.com"
 
 # Player messages in English (en) and Indonesian (id). Players whose game language is Indonesian get id, everyone else en.
-# In prompt, {url} becomes page-url and {command} the command name.
+# {command} becomes the command name, and in prompt {url} becomes page-url.
 messages:
   en:
     unavailable: "Voice chat is not available right now. Try again later."
@@ -29,7 +29,8 @@ messages:
     prompt-input: "Code from the page"
     prompt-button: "Connect"
     format: "The code has 6 digits."
-    linked: "Your browser is connected to voice chat."
+    linked: "Your browser is connected to voice chat. Not your browser? Type /{command} unlink."
+    unlinked: "Your browser is disconnected from voice chat. To use it again, link it with a new code."
     wrong: "That code is wrong. Check the code on the page."
     expired: "That code has expired. Get a new one on the page."
     limited: "Too many tries. Wait a minute, then try again."
@@ -42,7 +43,8 @@ messages:
     prompt-input: "Kode dari halaman"
     prompt-button: "Hubungkan"
     format: "Kodenya terdiri dari 6 angka."
-    linked: "Browser kamu sudah terhubung ke voice chat."
+    linked: "Browser kamu sudah terhubung ke voice chat. Bukan browser kamu? Ketik /{command} unlink."
+    unlinked: "Browser kamu sudah diputus dari voice chat. Untuk memakainya lagi, hubungkan dengan kode baru."
     wrong: "Kodenya salah. Cek lagi kode di halaman."
     expired: "Kodenya sudah kedaluwarsa. Ambil kode baru di halaman."
     limited: "Terlalu banyak percobaan. Tunggu satu menit, lalu coba lagi."

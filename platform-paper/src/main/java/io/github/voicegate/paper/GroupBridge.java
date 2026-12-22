@@ -47,6 +47,7 @@ final class GroupBridge {
     private final Supplier<VoicechatServerApi> voicechat;
     private final Supplier<Collection<UUID>> online;
     private final Predicate<UUID> mayUseGroups;
+    private final Predicate<UUID> deafened;
     private final Clock clock;
     private final Consumer<JsonObject> text;
     private final Set<UUID> enabled = new HashSet<>();
@@ -59,14 +60,16 @@ final class GroupBridge {
 
     /**
      * @param voicechat SVC's server API, or null while SVC has not started
-     * @param online the players on this server, to count group members
+     * @param online the players to count as group members
      * @param mayUseGroups whether the player has {@link #GROUPS_PERMISSION}
+     * @param deafened whether the web player is deafened
      */
-    GroupBridge(Supplier<VoicechatServerApi> voicechat, Supplier<Collection<UUID>> online, Predicate<UUID> mayUseGroups, Clock clock,
-                Consumer<JsonObject> text) {
+    GroupBridge(Supplier<VoicechatServerApi> voicechat, Supplier<Collection<UUID>> online, Predicate<UUID> mayUseGroups, Predicate<UUID> deafened,
+                Clock clock, Consumer<JsonObject> text) {
         this.voicechat = voicechat;
         this.online = online;
         this.mayUseGroups = mayUseGroups;
+        this.deafened = deafened;
         this.clock = clock;
         this.text = text;
     }
@@ -121,7 +124,7 @@ final class GroupBridge {
             JsonObject msg = new JsonObject();
             msg.addProperty("t", "vstate");
             msg.addProperty("uuid", player.toString());
-            msg.addProperty("disabled", connection.isDisabled());
+            msg.addProperty("disabled", deafened.test(player));
             msg.add("group", group == null ? JsonNull.INSTANCE : idAndName(group));
             msg.add("groups", groups);
             text.accept(msg);
@@ -225,6 +228,7 @@ final class GroupBridge {
             Group.Type type = group.getType();
             entry.addProperty("type", type == Group.Type.OPEN ? "open" : type == Group.Type.ISOLATED ? "isolated" : "normal");
             entry.addProperty("password", group.hasPassword());
+            entry.addProperty("joinable", !group.hasPassword() || passwords.containsKey(group.getId()));
             entry.addProperty("members", members.getOrDefault(group.getId(), 0));
             list.add(entry);
         });

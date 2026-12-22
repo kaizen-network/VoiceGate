@@ -90,11 +90,11 @@ class GroupBridgeTest extends GroupBridgeHarness {
     @Test
     void vstateListsGroupsWithoutPasswords() {
         enabled(ALEX);
-        FakeVoicechat.Connection steve = enabled(STEVE);
+        enabled(STEVE);
         Group mine = created(STEVE, "Cave", "made-here-secret", "open");
         FakeGroup foreign = svc.addGroup("Vault", "other-secret", false, Group.Type.ISOLATED);
         svc.addGroup("Staff", "hidden-secret", true, Group.Type.NORMAL);
-        steve.disabled = true;
+        deafened.add(STEVE);
 
         List<JsonObject> states = vstates();
         assertEquals(2, states.size());
@@ -102,8 +102,8 @@ class GroupBridgeTest extends GroupBridgeHarness {
         assertTrue(state.get("disabled").getAsBoolean());
         assertEquals(mine.getId().toString(), state.getAsJsonObject("group").get("id").getAsString());
         assertEquals("Cave", state.getAsJsonObject("group").get("name").getAsString());
-        assertEquals(JsonParser.parseString("[{\"id\":\"" + mine.getId() + "\",\"name\":\"Cave\",\"type\":\"open\",\"password\":true,\"members\":1},"
-                + "{\"id\":\"" + foreign.id() + "\",\"name\":\"Vault\",\"type\":\"isolated\",\"password\":true,\"members\":0}]"), state.get("groups"));
+        assertEquals(JsonParser.parseString("[{\"id\":\"" + mine.getId() + "\",\"name\":\"Cave\",\"type\":\"open\",\"password\":true,\"joinable\":true,\"members\":1},"
+                + "{\"id\":\"" + foreign.id() + "\",\"name\":\"Vault\",\"type\":\"isolated\",\"password\":true,\"joinable\":false,\"members\":0}]"), state.get("groups"));
         assertTrue(states.stream().filter(s -> s.get("uuid").getAsString().equals(ALEX.toString())).findFirst().orElseThrow()
                 .get("group").isJsonNull());
         for (JsonObject s : states) {

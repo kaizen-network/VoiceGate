@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,8 +20,17 @@ class VoiceSessionsRelayTest {
     private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     private final FakeVoicechat svc = new FakeVoicechat();
+    private final VoiceSessions.Visibility everyoneVisible = new VoiceSessions.Visibility() {
+        @Override public Set<UUID> hiddenFrom(UUID viewer) {
+            return Set.of();
+        }
+
+        @Override public boolean hiddenFromAnyone(UUID player) {
+            return false;
+        }
+    };
     private final VoiceSessions sessions = new VoiceSessions(() -> svc.api, new PositionCache(), player -> true, player -> true,
-            player -> null, msg -> { }, frame -> { }, line -> { });
+            everyoneVisible, player -> null, msg -> { }, frame -> { }, line -> { });
     private final RelayRouter router = new RelayRouter(Runnable::run);
 
     {

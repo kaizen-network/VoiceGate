@@ -23,10 +23,11 @@ abstract class GroupBridgeHarness {
 
     final FakeVoicechat svc = new FakeVoicechat();
     final Set<UUID> noGroups = new HashSet<>();
+    final Set<UUID> deafened = new HashSet<>();
     long now = 1_000_000;
     final List<JsonObject> sent = new ArrayList<>();
     final GroupBridge bridge = new GroupBridge(() -> svc.api, svc.connections::keySet, player -> !noGroups.contains(player),
-            () -> now, sent::add);
+            deafened::contains, () -> now, sent::add);
     final RelayRouter router = new RelayRouter(Runnable::run);
 
     {

@@ -43,8 +43,19 @@ class VoiceSessionTest {
     private final List<String> warnings = new ArrayList<>();
     private final List<String> events = new ArrayList<>();
     private final Map<UUID, String> online = new HashMap<>(Map.of(STEVE, "Steve", ALEX, "Alex"));
+    /** By viewer, the players they cannot see. */
+    private final Map<UUID, Set<UUID>> hidden = new HashMap<>();
+    private final VoiceSessions.Visibility visibility = new VoiceSessions.Visibility() {
+        @Override public Set<UUID> hiddenFrom(UUID viewer) {
+            return hidden.getOrDefault(viewer, Set.of());
+        }
+
+        @Override public boolean hiddenFromAnyone(UUID player) {
+            return hidden.values().stream().anyMatch(set -> set.contains(player));
+        }
+    };
     private final VoiceSessions sessions = new VoiceSessions(() -> api, positions, player -> !notReady.contains(player),
-            player -> !noListen.contains(player), online::get, text::add, binary::add, warnings::add);
+            player -> !noListen.contains(player), visibility, online::get, text::add, binary::add, warnings::add);
 
     {
         sessions.onEnabled(player -> events.add("enabled " + player));
@@ -104,7 +115,7 @@ class VoiceSessionTest {
         sessions.enable(STEVE);
         assertEquals(1, svc.senderAttempts, "SVC would refuse a second sender anyway, but it must not even be tried");
         assertEquals(1, svc.listenerRegistrations);
-        assertEquals(List.of("enabled " + STEVE), events);
+        assertEquals(List.of("enabled " + STEVE, "enabled " + STEVE), events, "a page that took over needs the current state too");
     }
 
     @Test
@@ -155,7 +166,7 @@ class VoiceSessionTest {
         assertFalse(c.connected);
         assertEquals(List.of(), text, "no pose for a player who is no longer ready");
         sessions.onMic(mic(false, false, OPUS));
-        assertEquals(List.of(), sender.calls);
+        assertEquals(List.of("reset"), sender.calls);
     }
 
     @Test
@@ -227,7 +238,57 @@ class VoiceSessionTest {
         // The stale sender still says it can send, so only the session lookup keeps it quiet.
         assertDoesNotThrow(() -> sessions.onMic(mic(false, false, OPUS)));
         assertDoesNotThrow(() -> sessions.onMic(mic(false, true, new byte[0])));
-        assertEquals(List.of(), sender.calls);
+        assertEquals(List.of("reset"), sender.calls, "only the end of the stream, sent while the sender was still registered");
+    }
+
+    @Test
+    void hiddenSpeakerIsNeitherHeardNorNamed() {
+        hidden.put(STEVE, Set.of(ALEX));
+        enabledSteve();
+        SoundPacket voice = FakeVoicechat.packet(EntitySoundPacket.class, CHANNEL, ALEX, 1, OPUS,
+                Map.of("getEntityUuid", ALEX, "isWhispering", false, "getDistance", 16f));
+        svc.hear(STEVE, voice);
+        assertEquals(List.of(), binary, "from the very first frame, before any tick");
+
+        // A group's audio has no position and the mod plays it too, but the name stays out.
+        svc.hear(STEVE, staticPacket(OPUS));
+        assertEquals(new UUID(0, 0), onlyHeard().sender(), "the page may know this player's name from before");
+        sessions.tick();
+        assertEquals(List.of(), names());
+
+        hidden.clear();
+        sessions.tick();
+        svc.hear(STEVE, voice);
+        assertEquals(2, binary.size());
+        sessions.tick();
+        assertEquals(List.of(namesMsg(STEVE, Map.of(ALEX, "Alex"))), names());
+    }
+
+    @Test
+    void nothingIsAnnouncedWhileThePlayerIsHidden() {
+        hidden.put(ALEX, Set.of(STEVE));
+        FakeVoicechat.Connection c = enabledSteve();
+        assertTrue(svc.senders.containsKey(STEVE), "voice itself works");
+        sessions.onDeafen(STEVE, true);
+        assertFalse(c.connected);
+        assertFalse(c.disabled);
+        svc.hear(STEVE, staticPacket(OPUS));
+        assertEquals(List.of(), binary, "deafen still works");
+
+        hidden.clear();
+        sessions.tick();
+        assertTrue(c.connected);
+        assertTrue(c.disabled);
+
+        hidden.put(ALEX, Set.of(STEVE));
+        sessions.disable(STEVE);
+        sessions.tick();
+        assertTrue(c.connected, "SVC would announce the change to everyone");
+
+        hidden.clear();
+        sessions.tick();
+        assertFalse(c.connected);
+        assertFalse(c.disabled);
     }
 
     @Test
@@ -260,7 +321,8 @@ class VoiceSessionTest {
         svc.hear(STEVE, staticPacket(OPUS));
         assertEquals(1, binary.size());
 
-        c.disabled = true;
+        sessions.onDeafen(STEVE, true);
+        assertTrue(c.disabled);
         sessions.tick();
         svc.hear(STEVE, staticPacket(OPUS));
         assertEquals(1, binary.size());
@@ -403,7 +465,7 @@ class VoiceSessionTest {
         sessions.tick();
         assertEquals(List.of(namesMsg(STEVE, Map.of(ALEX, "Alex")), namesMsg(STEVE, Map.of(ALEX, "Alex"))), names());
         assertEquals(1, svc.senderAttempts);
-        assertEquals(List.of("enabled " + STEVE), events);
+        assertEquals(List.of("enabled " + STEVE, "enabled " + STEVE), events);
     }
 
     @Test

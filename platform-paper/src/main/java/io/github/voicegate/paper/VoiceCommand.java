@@ -10,14 +10,17 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.PluginManager;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.logging.Level;
 
-/** The player command: with no arguments it asks for the code from the page, with a code it links the browser showing it. */
+/** The player command: with no arguments it asks for the code from the page, with a code it links the browser showing it, with "unlink" it cuts that browser off. */
 final class VoiceCommand implements BasicCommand {
+    private static final String UNLINK = "unlink";
     private static final Set<String> FAILURES = Set.of("wrong", "expired", "limited");
 
     private final VoiceGatePlugin plugin;
@@ -47,7 +50,12 @@ final class VoiceCommand implements BasicCommand {
             return;
         }
         if (args.length == 0) prompt(player);
+        else if (args.length == 1 && args[0].equalsIgnoreCase(UNLINK)) unlink(player);
         else enter(player, String.join("", args));
+    }
+
+    @Override public Collection<String> suggest(CommandSourceStack source, String[] args) {
+        return args.length == 0 || args.length == 1 && UNLINK.startsWith(args[0].toLowerCase(Locale.ROOT)) ? List.of(UNLINK) : List.of();
     }
 
     /** Handles the relay's answer to a link. Main thread. */
@@ -61,8 +69,25 @@ final class VoiceCommand implements BasicCommand {
         });
     }
 
+    /** The relay's answer to an unlink. Main thread. */
+    void onUnlinked(JsonObject msg) {
+        VoiceSessions.withUuid(msg, uuid -> {
+            Player player = plugin.getServer().getPlayer(uuid);
+            if (player != null) tell(player, "unlinked");
+        });
+    }
+
+    private void unlink(Player player) {
+        // Also with the mod connected: the linked browser may be someone else's.
+        if (!usable(player, true)) return;
+        JsonObject msg = new JsonObject();
+        msg.addProperty("t", "unlink");
+        msg.addProperty("uuid", player.getUniqueId().toString());
+        plugin.relay().sendText(msg);
+    }
+
     private void prompt(Player player) {
-        if (!usable(player)) return;
+        if (!usable(player, false)) return;
         UUID uuid = player.getUniqueId();
         CodePrompt.Kind kind = CodePrompt.choose(clients, uuid);
         player.sendMessage(promptLine(player, kind != CodePrompt.Kind.FORM));
@@ -95,7 +120,7 @@ final class VoiceCommand implements BasicCommand {
 
     /** Sends the code to the relay. Typed and screen codes both come here. */
     private void enter(Player player, String typed) {
-        if (!usable(player)) return;
+        if (!usable(player, false)) return;
         String code = CodePrompt.code(typed);
         if (code == null) {
             tell(player, "format");
@@ -109,8 +134,8 @@ final class VoiceCommand implements BasicCommand {
         plugin.relay().sendText(msg);
     }
 
-    /** True if the player may link now; otherwise tells them why not. */
-    private boolean usable(Player player) {
+    /** True if the player may link (or unlink) now; otherwise tells them why not. */
+    private boolean usable(Player player, boolean withMod) {
         RelayClient relay = plugin.relay();
         Presence presence = plugin.presence();
         if (relay == null || presence == null || !relay.connected()) {
@@ -118,7 +143,7 @@ final class VoiceCommand implements BasicCommand {
             return false;
         }
         String state = presence.state(player.getUniqueId());
-        if ("ready".equals(state)) return true;
+        if ("ready".equals(state) || withMod && "mod".equals(state)) return true;
         // Not reported to the relay yet, which takes a moment after joining.
         tell(player, "mod".equals(state) ? "mod" : "unavailable");
         return false;
@@ -127,7 +152,7 @@ final class VoiceCommand implements BasicCommand {
     /** The page address and the command to type; the address is clickable where the client can open links. */
     private Component promptLine(Player player, boolean clickable) {
         String url = plugin.settings().pageUrl();
-        String line = text(player, "prompt").replace("{command}", plugin.settings().command());
+        String line = text(player, "prompt");
         int at = line.indexOf("{url}");
         if (!clickable || at < 0) return Component.text(line.replace("{url}", url));
         Component link = Component.text(url).decorate(TextDecoration.UNDERLINED).clickEvent(ClickEvent.openUrl(url));
@@ -139,6 +164,6 @@ final class VoiceCommand implements BasicCommand {
     }
 
     private String text(Player player, String key) {
-        return plugin.settings().message(player.locale(), key);
+        return plugin.settings().message(player.locale(), key).replace("{command}", plugin.settings().command());
     }
 }

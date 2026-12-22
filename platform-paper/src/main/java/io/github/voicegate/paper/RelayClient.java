@@ -36,9 +36,9 @@ final class RelayClient {
     private static final long[] BACKOFF = {1_000, 2_000, 4_000, 8_000, 15_000};
     private static final int CLOSE_UNAUTHORIZED = 4001;
     private static final int CLOSE_REPLACED = 4002;
-    // The relay pings every 30 s, so a connection silent for much longer is dead even if TCP has not noticed.
-    private static final long SILENT_LIMIT = 75_000;
-    private static final long WELCOME_LIMIT = 15_000;
+    private static final int CLOSE_VERSION = 4004;
+    // The relay answers a ping at once, so a connection silent for this long is dead even if nothing said so: the JDK's WebSocket never reports a connection that the relay drops without a close frame while a message is still being handed over.
+    private static final long SILENT_LIMIT = 15_000;
 
     private final Logger log;
     private final URI url;
@@ -48,6 +48,7 @@ final class RelayClient {
     private final Consumer<ByteBuffer> onBinary;
     private final Runnable onWelcome;
     private final long[] backoff;
+    private final long silentLimit;
     private final ScheduledExecutorService thread;
     private final HttpClient http;
     private final AtomicInteger attempts = new AtomicInteger();
@@ -60,11 +61,11 @@ final class RelayClient {
 
     RelayClient(Logger log, URI url, String server, String secret,
                 Consumer<JsonObject> onText, Consumer<ByteBuffer> onBinary, Runnable onWelcome) {
-        this(log, url, server, secret, onText, onBinary, onWelcome, BACKOFF);
+        this(log, url, server, secret, onText, onBinary, onWelcome, BACKOFF, SILENT_LIMIT);
     }
 
     RelayClient(Logger log, URI url, String server, String secret,
-                Consumer<JsonObject> onText, Consumer<ByteBuffer> onBinary, Runnable onWelcome, long[] backoff) {
+                Consumer<JsonObject> onText, Consumer<ByteBuffer> onBinary, Runnable onWelcome, long[] backoff, long silentLimit) {
         this.log = log;
         this.url = url;
         this.server = server;
@@ -78,6 +79,7 @@ final class RelayClient {
         this.onBinary = onBinary;
         this.onWelcome = onWelcome;
         this.backoff = backoff.clone();
+        this.silentLimit = silentLimit;
         this.thread = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "VoiceGate relay");
             t.setDaemon(true);
@@ -88,7 +90,7 @@ final class RelayClient {
 
     void start() {
         run(this::connect);
-        thread.scheduleWithFixedDelay(this::watchdog, 15, 15, TimeUnit.SECONDS);
+        thread.scheduleWithFixedDelay(this::watchdog, silentLimit / 3, silentLimit / 3, TimeUnit.MILLISECONDS);
     }
 
     /** Sends a control message, or drops it if not welcomed. Poses may also be dropped when the queue is busy. Any thread. */
@@ -145,8 +147,12 @@ final class RelayClient {
 
     private void watchdog() {
         Connection c = current;
-        if (c != null && System.currentTimeMillis() - c.lastHeard > (c.welcomed ? SILENT_LIMIT : WELCOME_LIMIT)) {
+        if (c == null) return;
+        if (System.currentTimeMillis() - c.lastHeard > silentLimit) {
             c.lost(-1, new IllegalStateException("no answer from the relay"));
+        } else if (c.welcomed) {
+            // A failed ping needs no handling: no answer comes, and the next runs notice.
+            c.ws.sendPing(ByteBuffer.allocate(0));
         }
     }
 
@@ -163,6 +169,10 @@ final class RelayClient {
         long delay;
         if (code == CLOSE_UNAUTHORIZED) {
             if (!warnedRejected) log.warning("The relay rejected secret or server name; check secret and server-name in config.yml");
+            warnedRejected = true;
+            delay = cap;
+        } else if (code == CLOSE_VERSION) {
+            if (!warnedRejected) log.warning("The relay runs another VoiceGate version; update the relay and this plugin to the same version");
             warnedRejected = true;
             delay = cap;
         } else if (code == CLOSE_REPLACED) {
@@ -242,6 +252,12 @@ final class RelayClient {
         }
 
         @Override public CompletionStage<?> onPing(WebSocket webSocket, ByteBuffer message) {
+            lastHeard = System.currentTimeMillis();
+            webSocket.request(1);
+            return null;
+        }
+
+        @Override public CompletionStage<?> onPong(WebSocket webSocket, ByteBuffer message) {
             lastHeard = System.currentTimeMillis();
             webSocket.request(1);
             return null;

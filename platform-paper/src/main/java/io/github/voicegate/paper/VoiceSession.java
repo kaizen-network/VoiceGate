@@ -19,12 +19,13 @@ import java.util.function.Consumer;
 
 /**
  * One web player bridged into Simple Voice Chat: what they hear goes to the relay, their mic goes to SVC.
- * {@link #heard} runs on SVC's network thread and {@link #mic} on the relay client's thread, so neither touches Bukkit; the main thread keeps {@link #mayListen} and {@link #disabled} up to date for them.
+ * {@link #heard} runs on SVC's network thread and {@link #mic} on the relay client's thread, so neither touches Bukkit; the main thread keeps {@link #mayListen}, {@link #hidden} and {@link #deafened} up to date for them.
  */
 final class VoiceSession {
     private static final byte ENTITY = 0;
     private static final byte LOCATIONAL = 1;
     private static final byte STATIC = 2;
+    private static final UUID NOBODY = new UUID(0, 0);
 
     final UUID player;
     /** The API instance the sender and listener were registered with, so they are unregistered with the same one. */
@@ -32,7 +33,10 @@ final class VoiceSession {
     final AudioSender sender;
     PlayerAudioListener listener;
     volatile boolean mayListen;
-    volatile boolean disabled;
+    /** Players this one cannot see (vanished, or spectating). Never changed in place, only replaced. */
+    volatile Set<UUID> hidden = Set.of();
+    /** The page's deafen button. Kept here and not read back from SVC, which is not always told; see {@link VoiceSessions}. */
+    volatile boolean deafened;
     /** Set first on disable, since SVC's network thread may still hold the listener for a moment. */
     volatile boolean closed;
     /** Senders heard since the last tick; the main thread names the players among them. */
@@ -52,8 +56,12 @@ final class VoiceSession {
 
     // SVC calls audio listeners before its own disabled and permission checks, so they are repeated here.
     void heard(SoundPacket packet) {
-        if (closed || !mayListen || disabled) return;
-        newSenders.add(packet.getSender());
+        if (closed || !mayListen || deafened) return;
+        // SVC sends by distance only and leaves it to the mod to stay silent for a speaker the player cannot see.
+        if (packet instanceof EntitySoundPacket entity && hidden.contains(entity.getEntityUuid())) return;
+        // A group's audio reaches its members either way, but without saying who it is.
+        UUID sender = hidden.contains(packet.getSender()) ? NOBODY : packet.getSender();
+        newSenders.add(sender);
         byte kind = STATIC;
         boolean whisper = false;
         float distance = 0;
@@ -77,7 +85,7 @@ final class VoiceSession {
             z = p.getZ();
         }
         try {
-            out.accept(new HeardFrame(player, packet.getChannelId(), packet.getSender(), kind, whisper, distance, x, y, z,
+            out.accept(new HeardFrame(player, packet.getChannelId(), sender, kind, whisper, distance, x, y, z,
                     packet.getSequenceNumber(), packet.getOpusEncodedData()).encodeForRelay());
         } catch (IllegalArgumentException tooLong) {
             // Opus larger than the protocol allows; the browser could not decode it anyway.

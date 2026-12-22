@@ -13,6 +13,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
@@ -30,6 +33,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -91,10 +96,48 @@ class RelayClientTest {
     }
 
     private RelayClient client(Logger log, String secret, Runnable onWelcome) {
-        URI url = URI.create("ws://localhost:" + relay.port() + "/backend");
-        RelayClient client = new RelayClient(log, url, "survival", secret, msg -> { }, frame -> { }, onWelcome, BACKOFF);
+        return client(log, secret, onWelcome, relay.port(), 15_000);
+    }
+
+    private RelayClient client(Logger log, String secret, Runnable onWelcome, int port, long silentLimit) {
+        URI url = URI.create("ws://localhost:" + port + "/backend");
+        RelayClient client = new RelayClient(log, url, "survival", secret, msg -> { }, frame -> { }, onWelcome, BACKOFF, silentLimit);
         clients.add(client);
         return client;
+    }
+
+    /** Passes connections on to the relay; those open when {@code cut} rises stay open but carry nothing more. */
+    private void forward(ServerSocket from, AtomicInteger cut) {
+        background(() -> {
+            while (true) {
+                Socket in = from.accept();
+                Socket out = new Socket("localhost", relay.port());
+                int mine = cut.get();
+                background(() -> copy(in, out, () -> cut.get() == mine));
+                background(() -> copy(out, in, () -> cut.get() == mine));
+            }
+        });
+    }
+
+    private static void copy(Socket from, Socket to, BooleanSupplier open) throws IOException {
+        byte[] buffer = new byte[4096];
+        for (int n; (n = from.getInputStream().read(buffer)) > 0; ) {
+            if (open.getAsBoolean()) to.getOutputStream().write(buffer, 0, n);
+        }
+    }
+
+    private interface IoTask {
+        void run() throws IOException;
+    }
+
+    private static void background(IoTask task) {
+        Thread.startVirtualThread(() -> {
+            try {
+                task.run();
+            } catch (IOException ended) {
+                // The test is over.
+            }
+        });
     }
 
     private static JsonObject roster() {
@@ -170,6 +213,25 @@ class RelayClientTest {
         startRelay(port);
         assertTrue(welcomes.tryAcquire(5, TimeUnit.SECONDS));
         awaitSteveReady();
+    }
+
+    @Test
+    void idleConnectionStaysAndSilentOneIsReplaced() throws Exception {
+        startRelay(0);
+        AtomicInteger cut = new AtomicInteger();
+        try (ServerSocket proxy = new ServerSocket(0)) {
+            forward(proxy, cut);
+            Semaphore welcomes = new Semaphore(0);
+            RelayClient client = client(new Warnings("silent").logger, SECRET, welcomes::release, proxy.getLocalPort(), 600);
+            client.start();
+            assertTrue(welcomes.tryAcquire(5, TimeUnit.SECONDS));
+            Thread.sleep(1_800);
+            assertEquals(1, client.attempts(), "nothing to say is not silence, the relay answers pings");
+
+            cut.incrementAndGet();
+            assertTrue(welcomes.tryAcquire(5, TimeUnit.SECONDS));
+            assertEquals(2, client.attempts());
+        }
     }
 
     @Test
