@@ -30,14 +30,15 @@ public final class Revocations {
     public Revocations(Path file, Clock clock) throws IOException {
         this.file = file;
         this.clock = clock;
-        load();
+        int skipped = load();
+        if (skipped > 0) LOG.warn("Skipped {} damaged lines in {}", skipped, file);
         prune();
     }
 
-    /** Adds what the file holds, if it exists; lines that do not parse are skipped. */
-    private void load() throws IOException {
-        if (!Files.exists(file)) return;
+    /** Adds what the file holds, if it exists, and returns how many damaged lines it skipped. */
+    private int load() throws IOException {
         int skipped = 0;
+        if (!Files.exists(file)) return skipped;
         // The file is plain ASCII. Unlike UTF-8, this charset cannot fail on a damaged byte and keep the relay from starting.
         for (String line : Files.readAllLines(file, StandardCharsets.ISO_8859_1)) {
             String[] parts = line.strip().split(" ");
@@ -48,7 +49,7 @@ public final class Revocations {
                 if (!line.isBlank()) skipped++;
             }
         }
-        if (skipped > 0) LOG.warn("Skipped {} damaged lines in {}", skipped, file);
+        return skipped;
     }
 
     boolean isRevoked(UUID player, long issuedAt) {
