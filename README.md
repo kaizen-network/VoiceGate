@@ -118,7 +118,7 @@ location / {
 }
 ```
 
-With Cloudflare in front, keep WebSockets turned on (the default), and set Browser Cache TTL to "Respect Existing Headers" for this host, so players get a new page right after an update.
+With Cloudflare in front, keep WebSockets turned on (the default).
 
 Anyone who knows `BACKEND_SECRET` can act as a game server for every player. If your game servers have fixed addresses, let only those reach `/backend` at the proxy. The relay does not see player addresses, so also limit connections per address on `/ws` at the proxy. Otherwise one person can fill the 2000 places.
 
