@@ -3,6 +3,7 @@ package io.github.voicegate.core;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
@@ -23,7 +24,8 @@ public final class LinkCodes {
 
     private final Clock clock;
     private final Random random;
-    private final Map<String, Entry> byCode = new HashMap<>();
+    // Oldest first, which is also the order they expire in.
+    private final Map<String, Entry> byCode = new LinkedHashMap<>();
     private final Map<String, String> bySession = new HashMap<>();
     private final Map<UUID, ArrayDeque<Long>> failures = new HashMap<>();
 
@@ -35,7 +37,9 @@ public final class LinkCodes {
     public String create(String sessionId) {
         long now = clock.nowMillis();
         prune(now);
-        dropSession(sessionId);
+        String old = bySession.get(sessionId);
+        // An expired one stays until it is pruned, so a player who types it late hears "expired" and not "wrong".
+        if (old != null && now <= byCode.get(old).expiresAt()) dropSession(sessionId);
         String code;
         do {
             code = "%06d".formatted(random.nextInt(1_000_000));
@@ -48,6 +52,10 @@ public final class LinkCodes {
     public Result redeem(UUID player, String code) {
         long now = clock.nowMillis();
         prune(now);
+        failures.values().removeIf(q -> {
+            while (!q.isEmpty() && now - q.peekFirst() >= WINDOW_MILLIS) q.removeFirst();
+            return q.isEmpty();
+        });
         ArrayDeque<Long> recent = failures.get(player);
         // A limited attempt is not recorded, so retrying while limited does not extend the window.
         if (recent != null && recent.size() >= MAX_FAILURES) return new Result.Fail("limited");
@@ -71,14 +79,9 @@ public final class LinkCodes {
         while (it.hasNext()) {
             Map.Entry<String, Entry> e = it.next();
             // Kept one extra TTL past expiry so a late attempt hears "expired" instead of "wrong".
-            if (now > e.getValue().expiresAt() + TTL_MILLIS) {
-                it.remove();
-                bySession.remove(e.getValue().sessionId(), e.getKey());
-            }
+            if (now <= e.getValue().expiresAt() + TTL_MILLIS) break;
+            it.remove();
+            bySession.remove(e.getValue().sessionId(), e.getKey());
         }
-        failures.values().removeIf(q -> {
-            while (!q.isEmpty() && now - q.peekFirst() >= WINDOW_MILLIS) q.removeFirst();
-            return q.isEmpty();
-        });
     }
 }

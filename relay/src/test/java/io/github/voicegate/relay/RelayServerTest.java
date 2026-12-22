@@ -61,7 +61,7 @@ class RelayServerTest {
     private void start(RelayServer.Brand brand, Duration helloTimeout, int browserQueue) throws Exception {
         Files.writeString(web.resolve("index.html"), "<p>voice page</p>");
         Hub hub = new Hub(new LinkCodes(Clock.SYSTEM, new Random(7)), tokens, new Revocations(web.resolve("revoked.txt"), Clock.SYSTEM), Clock.SYSTEM);
-        server = new RelayServer(0, hub, SECRET.getBytes(StandardCharsets.UTF_8), web, brand, helloTimeout, browserQueue);
+        server = new RelayServer(0, hub, SECRET.getBytes(StandardCharsets.UTF_8), web, brand, helloTimeout, browserQueue, 16);
         server.start();
     }
 
@@ -150,6 +150,10 @@ class RelayServerTest {
             closed.completeExceptionally(error);
         }
 
+        void close() {
+            ws.sendClose(WebSocket.NORMAL_CLOSURE, "").join();
+        }
+
         void send(String json) {
             ws.sendText(json, true).join();
         }
@@ -229,7 +233,6 @@ class RelayServerTest {
         String[] bad = {
             "{\"t\":\"hello\",\"v\":1,\"server\":\"survival\",\"secret\":\"wrong-secret-0123456789abcdef0123\"}",
             "{\"t\":\"hello\",\"v\":1,\"server\":\"survival\"}",
-            "{\"t\":\"hello\",\"v\":2,\"server\":\"survival\",\"secret\":\"" + SECRET + "\"}",
             "{\"t\":\"hello\",\"v\":1,\"secret\":\"" + SECRET + "\"}",
             "{\"t\":\"roster\",\"players\":[]}",
             "not json",
@@ -335,7 +338,7 @@ class RelayServerTest {
     @Test
     void browserMustSayHelloFirst() throws Exception {
         start();
-        for (String first : new String[] {"{\"t\":\"newCode\"}", "{\"t\":\"hello\",\"v\":2}", "[]"}) {
+        for (String first : new String[] {"{\"t\":\"newCode\"}", "[]"}) {
             Client client = connect("/ws");
             client.send(first);
             assertEquals(4000, client.closeCode(), first);
@@ -355,6 +358,45 @@ class RelayServerTest {
         longText.await("code");
         longText.send("{\"t\":\"newCode\",\"pad\":\"" + "x".repeat(5000) + "\"}");
         assertEquals(1009, longText.closeCode());
+    }
+
+    @Test
+    void otherVersionGetsItsOwnCloseCode() throws Exception {
+        start();
+        Client page = connect("/ws");
+        page.send("{\"t\":\"hello\",\"v\":2}");
+        assertEquals(4004, page.closeCode());
+        Client plugin = connect("/backend");
+        plugin.send("{\"t\":\"hello\",\"v\":2,\"server\":\"survival\",\"secret\":\"" + SECRET + "\"}");
+        assertEquals(4004, plugin.closeCode());
+    }
+
+    @Test
+    void stoppingSaysGoodbye() throws Exception {
+        start();
+        Client page = connect("/ws");
+        page.send(BROWSER_HELLO);
+        page.await("code");
+        Client plugin = backend();
+        server.stop();
+        assertEquals(1001, page.closeCode());
+        assertEquals(1001, plugin.closeCode());
+    }
+
+    @Test
+    void connectionsAreCappedPerEndpoint() throws Exception {
+        start();
+        Client first = connect("/ws");
+        for (int i = 1; i < 16; i++) connect("/ws");
+        assertEquals(1013, connect("/ws").closeCode());
+        backend();
+
+        // A place frees up once a page leaves.
+        first.close();
+        first.closeCode();
+        Client next = connect("/ws");
+        next.send(BROWSER_HELLO);
+        next.await("code");
     }
 
     @Test

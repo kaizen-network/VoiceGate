@@ -69,6 +69,7 @@ public final class Hub {
             case "presence" -> presence(link, msg);
             case "roster" -> roster(link, msg);
             case "link" -> link(link, msg);
+            case "unlink" -> unlink(link, msg);
             case "pose", "vstate", "groupResult", "names" -> toBrowser(link, msg);
             default -> { }
         }
@@ -94,12 +95,14 @@ public final class Hub {
         String t = str(msg, "t");
         Session s = sessions.get(link.id());
         if (s != null && !allow(s.control)) return;
-        if ("hello".equals(t)) {
-            hello(link, msg);
+        if (s == null) {
+            if ("hello".equals(t)) hello(link, msg);
             return;
         }
-        if (s == null || t == null) return;
+        if (t == null) return;
         switch (t) {
+            // How a page notices a dead connection, which its browser can take minutes to report.
+            case "ping" -> link.sendText(msg("pong").toString());
             case "newCode" -> {
                 if (s.player == null) sendCode(s);
             }
@@ -189,18 +192,31 @@ public final class Hub {
         }
     }
 
+    /** The player's own way to cut off a page, for one who typed a code from someone else's screen. */
+    private void unlink(BackendLink link, JsonObject msg) {
+        UUID uuid = uuid(msg);
+        Player p = players.get(uuid);
+        if (p == null || p.backend != link) return;
+        revocations.revoke(uuid, clock.nowMillis());
+        Session s = bound.get(uuid);
+        if (s != null) {
+            unbind(s);
+            sendCode(s);
+        }
+        send(link, "unlinked", uuid);
+    }
+
     private void hello(BrowserLink link, JsonObject msg) {
-        Session s = sessions.computeIfAbsent(link.id(), k -> new Session(link,
+        Session s = new Session(link,
                 new Session.Bucket(MIC_PER_SECOND, MIC_BURST, clock.nowMillis()),
-                new Session.Bucket(CONTROL_PER_SECOND, CONTROL_BURST, clock.nowMillis())));
-        unbind(s);
+                new Session.Bucket(CONTROL_PER_SECOND, CONTROL_BURST, clock.nowMillis()));
+        sessions.put(link.id(), s);
         String token = str(msg, "token");
         Optional<ResumeToken.Claim> claim = tokens.verify(token);
         if (claim.isEmpty() || revocations.isRevoked(claim.get().player(), claim.get().issuedAt())) {
             sendCode(s);
             return;
         }
-        codes.dropSession(link.id());
         bind(s, claim.get().player(), token);
     }
 

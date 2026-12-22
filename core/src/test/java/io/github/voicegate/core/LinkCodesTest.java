@@ -107,6 +107,29 @@ class LinkCodesTest {
     }
 
     @Test
+    void renewedCodeLeavesTheOldOneExpired() {
+        LinkCodes codes = codes();
+        String old = codes.create("s1");
+        now += LinkCodes.TTL_MILLIS + 1;
+        String fresh = codes.create("s1");
+        assertEquals(EXPIRED, codes.redeem(STEVE, old));
+        now += LinkCodes.TTL_MILLIS;
+        codes.create("s2");
+        assertEquals(new LinkCodes.Result.Ok("s1"), codes.redeem(STEVE, fresh), "forgetting the old code leaves the new one");
+    }
+
+    @Test
+    void pruneKeepsYoungerCodes() {
+        LinkCodes codes = codes();
+        String old = codes.create("s1");
+        now += LinkCodes.TTL_MILLIS;
+        String young = codes.create("s2");
+        now += LinkCodes.TTL_MILLIS + 1;
+        assertEquals(WRONG, codes.redeem(STEVE, old), "forgotten one lifetime after it expired");
+        assertEquals(EXPIRED, codes.redeem(STEVE, young));
+    }
+
+    @Test
     void codesAreSixDigits() {
         LinkCodes codes = new LinkCodes(clock, fixed(7, 999_999));
         assertEquals("000007", codes.create("s1"));

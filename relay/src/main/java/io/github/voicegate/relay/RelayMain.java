@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Map;
 
 /** Starts the relay from environment variables. */
@@ -22,6 +23,8 @@ public final class RelayMain {
         int port = port(env.getOrDefault("PORT", "8080"));
         byte[] relaySecret = secret(env, "RELAY_SECRET");
         byte[] backendSecret = secret(env, "BACKEND_SECRET");
+        // Every game server knows BACKEND_SECRET; with the same value it could also sign tokens for any player.
+        if (Arrays.equals(relaySecret, backendSecret)) exit("RELAY_SECRET and BACKEND_SECRET must be different");
         Path webRoot = Path.of(env.getOrDefault("WEB_ROOT", "/app/web"));
         RelayServer.Brand brand = brand(env);
         Revocations revocations = revocations(Path.of(env.getOrDefault("DATA_DIR", "/app/data")));

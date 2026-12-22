@@ -17,6 +17,7 @@ import java.util.UUID;
 
 /**
  * Per player, the time at or before which resume tokens no longer count. Kept in a file so an unlink still holds after a restart.
+ * During an update the old and the new container share that file for a moment, so it is read again before each use.
  * Not thread-safe: called from the hub thread only, like {@link Hub}.
  */
 public final class Revocations {
@@ -26,24 +27,37 @@ public final class Revocations {
     private final Clock clock;
     private final Map<UUID, Long> revokedAt = new HashMap<>();
 
-    /** Loads the file if it exists; lines that do not parse are skipped. */
     public Revocations(Path file, Clock clock) throws IOException {
         this.file = file;
         this.clock = clock;
-        if (!Files.exists(file)) return;
-        for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-            String[] parts = line.strip().split(" ");
-            if (parts.length != 2) continue;
-            try {
-                revokedAt.put(UUID.fromString(parts[0]), Long.parseLong(parts[1]));
-            } catch (IllegalArgumentException ignored) {
-                // A hand-edited or cut-off line; the rest of the file still counts.
-            }
-        }
+        load();
         prune();
     }
 
+    /** Adds what the file holds, if it exists; lines that do not parse are skipped. */
+    private void load() throws IOException {
+        if (!Files.exists(file)) return;
+        int skipped = 0;
+        // The file is plain ASCII. Unlike UTF-8, this charset cannot fail on a damaged byte and keep the relay from starting.
+        for (String line : Files.readAllLines(file, StandardCharsets.ISO_8859_1)) {
+            String[] parts = line.strip().split(" ");
+            try {
+                if (parts.length != 2) throw new IllegalArgumentException();
+                revokedAt.merge(UUID.fromString(parts[0]), Long.parseLong(parts[1]), Math::max);
+            } catch (IllegalArgumentException damaged) {
+                if (!line.isBlank()) skipped++;
+            }
+        }
+        if (skipped > 0) LOG.warn("Skipped {} damaged lines in {}", skipped, file);
+    }
+
     boolean isRevoked(UUID player, long issuedAt) {
+        try {
+            // Asked only for a page that comes back with a valid token, so reading the small file each time is fine.
+            load();
+        } catch (IOException e) {
+            LOG.warn("Could not read {}: {}", file, e.toString());
+        }
         Long at = revokedAt.get(player);
         return at != null && issuedAt <= at;
     }
@@ -51,9 +65,11 @@ public final class Revocations {
     /** Voids the player's tokens issued at or before {@code at}. */
     void revoke(UUID player, long at) {
         revokedAt.merge(player, at, Math::max);
-        prune();
-        List<String> lines = revokedAt.entrySet().stream().map(e -> e.getKey() + " " + e.getValue()).toList();
         try {
+            // What another relay wrote is kept.
+            load();
+            prune();
+            List<String> lines = revokedAt.entrySet().stream().map(e -> e.getKey() + " " + e.getValue()).toList();
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
             Files.write(tmp, lines, StandardCharsets.UTF_8);
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

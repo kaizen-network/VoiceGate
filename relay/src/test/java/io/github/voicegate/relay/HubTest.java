@@ -13,6 +13,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -416,6 +418,90 @@ class HubTest {
 
         // Tokens issued after the unlink still work.
         assertEquals(1, resumed("b4", STEVE).sent("linked").size());
+    }
+
+    @Test
+    void unlinkFromTheGameCutsOffThePage() throws IOException {
+        FakeBackend a = backend("survival");
+        FakeBackend b = backend("creative");
+        presence(a, STEVE, "ready");
+        FakeBrowser page = resumed("b1", STEVE);
+        String token = page.sent("linked").getFirst().get("token").getAsString();
+        String unlink = "{\"t\":\"unlink\",\"uuid\":\"" + STEVE + "\"}";
+
+        hub.onBackendText(b, json(unlink));
+        assertTrue(page.sent("code").isEmpty(), "only the server the player is on may unlink them");
+        assertTrue(b.sent("unlinked").isEmpty());
+
+        hub.onBackendText(a, json(unlink));
+        assertEquals(1, a.sent("disable").size());
+        assertEquals(1, a.sent("unlinked").size());
+        assertEquals("code", page.last().get("t").getAsString());
+        mic(page);
+        assertTrue(a.frames.isEmpty());
+
+        hub = newHub();
+        FakeBrowser later = new FakeBrowser("b2");
+        hub.onBrowserText(later, json("{\"t\":\"hello\",\"v\":1,\"token\":\"" + token + "\"}"));
+        assertTrue(later.sent("linked").isEmpty());
+    }
+
+    @Test
+    void unlinkFromTheGameWorksWithNoPageOpen() {
+        FakeBackend a = backend("survival");
+        presence(a, STEVE, "ready");
+        String token = tokens.issue(STEVE);
+        hub.onBackendText(a, json("{\"t\":\"unlink\",\"uuid\":\"" + STEVE + "\"}"));
+        assertEquals(1, a.sent("unlinked").size());
+        FakeBrowser page = new FakeBrowser("b1");
+        hub.onBrowserText(page, json("{\"t\":\"hello\",\"v\":1,\"token\":\"" + token + "\"}"));
+        assertEquals("code", page.last().get("t").getAsString());
+    }
+
+    @Test
+    void anotherRelaysUnlinksSurviveAWrite() throws IOException {
+        // Two containers share the file while one replaces the other.
+        Hub other = newHub();
+        presence(backend("survival"), STEVE, "ready");
+        String steve = tokens.issue(STEVE);
+        String alex = tokens.issue(ALEX);
+        hub.onBrowserText(resumed("b1", STEVE), json("{\"t\":\"unlink\"}"));
+        hub = other;
+        FakeBrowser stale = new FakeBrowser("b2");
+        hub.onBrowserText(stale, json("{\"t\":\"hello\",\"v\":1,\"token\":\"" + steve + "\"}"));
+        assertEquals("code", stale.last().get("t").getAsString(), "the other relay started before that unlink");
+        hub.onBrowserText(resumed("b3", ALEX), json("{\"t\":\"unlink\"}"));
+
+        hub = newHub();
+        for (String token : List.of(steve, alex)) {
+            FakeBrowser page = new FakeBrowser(token);
+            hub.onBrowserText(page, json("{\"t\":\"hello\",\"v\":1,\"token\":\"" + token + "\"}"));
+            assertEquals("code", page.last().get("t").getAsString());
+        }
+    }
+
+    @Test
+    void damagedRevocationFileStillLoads() throws IOException {
+        byte[] good = ("\n" + STEVE + " " + now + "\n").getBytes(StandardCharsets.US_ASCII);
+        byte[] file = new byte[good.length + 2];
+        file[0] = (byte) 0xff;
+        file[1] = (byte) 0xc3;
+        System.arraycopy(good, 0, file, 2, good.length);
+        Files.write(dir.resolve("revoked.txt"), file);
+        hub = newHub();
+        assertTrue(resumed("b1", STEVE).sent("linked").isEmpty());
+    }
+
+    @Test
+    void pingIsAnsweredAndASecondHelloIgnored() {
+        FakeBackend a = backend("survival");
+        presence(a, STEVE, "ready");
+        FakeBrowser page = resumed("b1", STEVE);
+        hub.onBrowserText(page, json("{\"t\":\"ping\"}"));
+        assertEquals("pong", page.last().get("t").getAsString());
+        hub.onBrowserText(page, json("{\"t\":\"hello\",\"v\":1}"));
+        assertTrue(page.sent("code").isEmpty());
+        assertTrue(a.sent("disable").isEmpty());
     }
 
     @Test

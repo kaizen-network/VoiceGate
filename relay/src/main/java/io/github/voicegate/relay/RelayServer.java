@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** Serves the page, {@code /brand.json} and the two WebSocket endpoints, running every {@link Hub} call on one thread. */
 public final class RelayServer {
@@ -39,6 +40,14 @@ public final class RelayServer {
     private static final int CLOSE_UNAUTHORIZED = 4001;
     /** Sent when a peer stops reading and its outgoing queue fills up, or floods the relay with messages. */
     private static final int CLOSE_TOO_SLOW = 4003;
+    /** The peer speaks another protocol version: a page left open since before an update, or a plugin that was not updated. */
+    private static final int CLOSE_VERSION = 4004;
+    private static final int CLOSE_FULL = 1013;
+    private static final int CLOSE_GOING_AWAY = 1001;
+    /** How long a closed peer gets to answer the close frame before its socket is dropped. */
+    private static final int CLOSE_GRACE_SECONDS = 5;
+    // Far above any real use; it bounds what someone opening connections in a loop can take up.
+    static final int MAX_CONNECTIONS = 2000;
     // Outgoing frames a peer may fall behind by, about a second each: a page hearing 30 speakers gets 1500 frames a second, and a game server link carries 50 mic frames a second for each web player talking (80 at once).
     static final int BROWSER_QUEUE = 1536;
     private static final int BACKEND_QUEUE = 4096;
@@ -112,6 +121,8 @@ public final class RelayServer {
         /** Closes a link the hub never accepted, so its later close event and queued messages never reach the hub. */
         abstract void reject(String why);
 
+        abstract void rejectVersion();
+
         abstract void hubClosed();
 
         // Async sends so one slow socket cannot stall the hub thread. Never throws: a throw midway through a hub call would leave its maps half updated.
@@ -132,11 +143,7 @@ public final class RelayServer {
         }
 
         public void close(int code) {
-            try {
-                ctx.closeSession(code, "");
-            } catch (RuntimeException ignored) {
-                // Already closed.
-            }
+            closeAndDrop(ctx, code);
         }
 
         /**
@@ -177,6 +184,12 @@ public final class RelayServer {
         }
 
         @Override
+        void rejectVersion() {
+            closed.set(true);
+            close(CLOSE_VERSION);
+        }
+
+        @Override
         void hubClosed() {
             hub.onBrowserClosed(this);
         }
@@ -202,16 +215,28 @@ public final class RelayServer {
 
         @Override
         void reject(String why) {
+            reject(why, CLOSE_UNAUTHORIZED);
+        }
+
+        @Override
+        void rejectVersion() {
+            reject("it runs another VoiceGate version", CLOSE_VERSION);
+        }
+
+        private void reject(String why, int code) {
             // Anyone can knock on this endpoint, so after the first few the warnings become a periodic count.
             if (rejects.incrementAndGet() <= LOGGED_REJECTS) LOG.warn("Rejected a game server connection: {}", why);
             else quietRejects.incrementAndGet();
             closed.set(true);
-            close(CLOSE_UNAUTHORIZED);
+            close(code);
         }
 
         @Override
         void hubClosed() {
-            if (server != null) hub.onBackendClosed(this);
+            if (server == null) return;
+            // Not for a link that a newer one replaced: that game server is still connected.
+            if (!connectedElsewhere(this, server)) LOG.info("Game server {} disconnected", server);
+            hub.onBackendClosed(this);
         }
     }
 
@@ -222,6 +247,7 @@ public final class RelayServer {
     private final String brandJson;
     private final Duration helloTimeout;
     private final int browserQueue;
+    private final int maxConnections;
     private final ScheduledExecutorService hubThread = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "voicegate-hub"));
     private final Map<String, Browser> browsers = new ConcurrentHashMap<>();
     private final Map<String, Backend> backends = new ConcurrentHashMap<>();
@@ -232,10 +258,10 @@ public final class RelayServer {
     private Javalin app;
 
     public RelayServer(int port, Hub hub, byte[] backendSecret, Path webRoot, Brand brand) {
-        this(port, hub, backendSecret, webRoot, brand, Duration.ofSeconds(10), BROWSER_QUEUE);
+        this(port, hub, backendSecret, webRoot, brand, Duration.ofSeconds(10), BROWSER_QUEUE, MAX_CONNECTIONS);
     }
 
-    RelayServer(int port, Hub hub, byte[] backendSecret, Path webRoot, Brand brand, Duration helloTimeout, int browserQueue) {
+    RelayServer(int port, Hub hub, byte[] backendSecret, Path webRoot, Brand brand, Duration helloTimeout, int browserQueue, int maxConnections) {
         this.port = port;
         this.hub = hub;
         this.backendSecret = backendSecret.clone();
@@ -243,6 +269,7 @@ public final class RelayServer {
         this.brandJson = brand.json();
         this.helloTimeout = helloTimeout;
         this.browserQueue = browserQueue;
+        this.maxConnections = maxConnections;
     }
 
     public void start() {
@@ -272,6 +299,8 @@ public final class RelayServer {
     }
 
     public void stop() {
+        // Jetty only drops the sockets, which the plugin's HTTP client can miss when a message arrived just before.
+        Stream.concat(browsers.values().stream(), backends.values().stream()).forEach(link -> link.close(CLOSE_GOING_AWAY));
         if (app != null) app.stop();
         hubThread.shutdown();
     }
@@ -302,6 +331,11 @@ public final class RelayServer {
     private <L extends Link> void endpoint(WsConfig ws, Map<String, L> links, Function<WsContext, L> create, int maxQueued,
                                            BiConsumer<L, JsonObject> onText, BiConsumer<L, ByteBuffer> onBinary) {
         ws.onConnect(ctx -> {
+            // Per endpoint, so a flood of pages cannot keep the game servers out.
+            if (links.size() >= maxConnections) {
+                closeAndDrop(ctx, CLOSE_FULL);
+                return;
+            }
             ctx.enableAutomaticPings(30, TimeUnit.SECONDS);
             ctx.session.setMaxOutgoingFrames(maxQueued);
             L link = create.apply(ctx);
@@ -313,7 +347,7 @@ public final class RelayServer {
         });
         ws.onMessage(ctx -> {
             L link = links.get(ctx.sessionId());
-            if (link == null) return;
+            if (link == null || link.closed.get()) return;
             if (link.pending.get() >= 2 * link.maxPending) {
                 LOG.debug("Closing a connection that sends faster than the relay can handle");
                 link.close(CLOSE_TOO_SLOW);
@@ -325,7 +359,7 @@ public final class RelayServer {
         });
         ws.onBinaryMessage(ctx -> {
             L link = links.get(ctx.sessionId());
-            if (link == null) return;
+            if (link == null || link.closed.get()) return;
             if (link.pending.get() >= link.maxPending) {
                 overCap.incrementAndGet();
                 return;
@@ -340,6 +374,21 @@ public final class RelayServer {
             if (link != null) lost(link);
         });
         ws.onError(ctx -> LOG.debug("WebSocket error: {}", ctx.error() == null ? "unknown" : ctx.error().getClass().getSimpleName()));
+    }
+
+    /** Closes politely, then drops the socket, so a peer that ignores the close frame cannot keep it open. */
+    private void closeAndDrop(WsContext ctx, int code) {
+        try {
+            ctx.closeSession(code, "");
+            hubThread.schedule(ctx.session::disconnect, CLOSE_GRACE_SECONDS, TimeUnit.SECONDS);
+        } catch (RuntimeException ignored) {
+            // Already closed.
+        }
+    }
+
+    /** Whether another open link belongs to this game server. Hub thread only. */
+    private boolean connectedElsewhere(Backend link, String server) {
+        return backends.values().stream().anyMatch(other -> other != link && !other.closed.get() && server.equals(other.server));
     }
 
     /** Tells the hub a link is gone, once. */
@@ -377,12 +426,21 @@ public final class RelayServer {
             else hub.onBackendText(link, msg);
             return;
         }
+        if (wrongVersion(msg)) {
+            link.rejectVersion();
+            return;
+        }
         String server = msg == null ? null : Hub.str(msg, "server");
         String secret = msg == null ? null : Hub.str(msg, "secret");
         if (!isHello(msg) || server == null || secret == null
                 || !MessageDigest.isEqual(secret.getBytes(StandardCharsets.UTF_8), backendSecret)) {
             link.reject("bad hello");
             return;
+        }
+        if (connectedElsewhere(link, server)) {
+            LOG.warn("Game server {} connected again and replaced its older connection; if this repeats, two servers use this server-name", server);
+        } else {
+            LOG.info("Game server {} connected", server);
         }
         link.server = server;
         hub.onBackendHello(link);
@@ -395,6 +453,10 @@ public final class RelayServer {
 
     private void browserText(Browser link, JsonObject msg) {
         if (!link.greeted) {
+            if (wrongVersion(msg)) {
+                link.rejectVersion();
+                return;
+            }
             if (!isHello(msg)) {
                 link.reject("bad hello");
                 return;
@@ -411,7 +473,11 @@ public final class RelayServer {
     }
 
     private static boolean isHello(JsonObject msg) {
-        return msg != null && "hello".equals(Hub.str(msg, "t")) && VERSION.equals(msg.get("v"));
+        return msg != null && "hello".equals(Hub.str(msg, "t"));
+    }
+
+    private static boolean wrongVersion(JsonObject msg) {
+        return isHello(msg) && !VERSION.equals(msg.get("v"));
     }
 
     /** The message as a JSON object, or null if it is not one. */

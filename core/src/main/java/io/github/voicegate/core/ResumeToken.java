@@ -45,16 +45,10 @@ public final class ResumeToken {
         int dot = token.indexOf('.');
         if (dot < 0) return Optional.empty();
         String payload = token.substring(0, dot);
-        byte[] body;
-        byte[] signature;
-        try {
-            body = DECODER.decode(payload);
-            signature = DECODER.decode(token.substring(dot + 1));
-        } catch (IllegalArgumentException e) {
-            return Optional.empty();
-        }
-        if (!MessageDigest.isEqual(signature, sign(payload)) || body.length != PAYLOAD_BYTES) return Optional.empty();
-        ByteBuffer buf = ByteBuffer.wrap(body);
+        // Compared as text, and decoded only once it is known to be ours, so nothing a stranger sends reaches the decoder.
+        byte[] expected = ENCODER.encode(sign(payload));
+        if (!MessageDigest.isEqual(token.substring(dot + 1).getBytes(StandardCharsets.UTF_8), expected)) return Optional.empty();
+        ByteBuffer buf = ByteBuffer.wrap(DECODER.decode(payload));
         UUID player = Uuids.read(buf);
         long expiresAt = buf.getLong();
         return clock.nowMillis() > expiresAt ? Optional.empty() : Optional.of(new Claim(player, expiresAt - TTL_MILLIS));
@@ -64,7 +58,7 @@ public final class ResumeToken {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(key);
-            return mac.doFinal(payload.getBytes(StandardCharsets.US_ASCII));
+            return mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
         } catch (GeneralSecurityException e) {
             // Every Java runtime must ship HmacSHA256, so this means a broken JRE.
             throw new IllegalStateException(e);
