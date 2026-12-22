@@ -80,6 +80,16 @@ public final class E2eHelper extends JavaPlugin implements VoicechatPlugin {
                 mic.forEach((uuid, count) -> line.append(' ').append(uuid).append('=').append(count.get()));
                 getLogger().info(line.toString());
             }
+            case "hide" -> {
+                Player player = player(args[1]);
+                // What a vanish plugin does.
+                for (Player other : getServer().getOnlinePlayers()) {
+                    if (other == player) continue;
+                    if (args[2].equals("on")) other.hidePlayer(this, player);
+                    else other.showPlayer(this, player);
+                }
+                getLogger().info("VGH hide " + player.getName() + " " + args[2]);
+            }
             case "grant" -> {
                 Player player = player(args[1]);
                 // What a permissions plugin grant looks like to other plugins.
@@ -93,7 +103,7 @@ public final class E2eHelper extends JavaPlugin implements VoicechatPlugin {
                         : " installed=" + c.isInstalled() + " connected=" + c.isConnected() + " disabled=" + c.isDisabled())
                         + " listen=" + player.hasPermission("voicechat.listen") + " speak=" + player.hasPermission("voicechat.speak"));
             }
-            default -> getLogger().info("VGH usage: play <player> <frames> | fixtures <dir> <count> | mic [reset] | grant <player> <permission> | conn <player>");
+            default -> getLogger().info("VGH usage: play <player> <frames> | fixtures <dir> <count> | mic [reset] | hide <player> on|off | grant <player> <permission> | conn <player>");
         }
     }
 

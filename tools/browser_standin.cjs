@@ -3,6 +3,7 @@
 // stdin:  {"s": "a", "op": "open"}            connect and say hello (with the stored token once there is one)
 //         {"s": "a", "op": "mic", "frames": 50}  send fixture frames every 20 ms, then an end of speech frame
 //         {"s": "a", "op": "micloop", "on": true}  keep sending fixture frames until turned off
+//         {"s": "a", "op": "send", "msg": {...}}  send a control message
 //         {"s": "a", "op": "reset"} | {"s": "a", "op": "stats"} | {"s": "a", "op": "close"} | {"exit": true}
 // stdout: {"s": "a", "type": "msg", "msg": {...}} for every control message except pose (counted instead),
 //         {"s": "a", "type": "heard", ...} for the first audio frame after open or reset, plus open, close and stats lines.
@@ -124,6 +125,7 @@ readline.createInterface({input: process.stdin}).on('line', (line) => {
             s.loop = null;
             if (cmd.on) { let i = 0; s.loop = setInterval(() => sendMic(s, fixtures[i++ % fixtures.length], false), 20); }
             break;
+        case 'send': if (s.ws && s.ws.readyState === WebSocket.OPEN) s.ws.send(JSON.stringify(cmd.msg)); break;
         case 'reset': s.heard = 0; s.kinds = {}; s.poses = 0; s.last = null; break;
         case 'stats': emit(s.id, 'stats', {heard: s.heard, kinds: s.kinds, poses: s.poses, last: s.last}); break;
         case 'close': s.closing = true; if (s.ws) s.ws.close(1000); break;

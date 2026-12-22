@@ -18,14 +18,14 @@ It builds VoiceGate, the relay and the bench helper first (`--no-build` skips th
 | Paper | Simple Voice Chat | Extra |
 | --- | --- | --- |
 | 1.21.11 | 2.6.11 | |
-| 26.3 | 2.6.24 | ViaVersion and ViaBackwards, because the bots speak 1.21.11 |
+| 26.3 | 2.6.27 | ViaVersion and ViaBackwards, because the bots speak 1.21.11 |
 
 Options:
 
 - `--pairs 1.21.11` runs one pair only.
 - `--only game_to_web` runs one scenario (link always runs first).
 - `--load 30` runs the load check instead: 30 bots and 30 linked pages on one server, with Paper's MSPT before, during and after. It fails if either reading taken while the pages are linked and audio plays (1-minute average) is more than 2 ms above the reading taken before, with the same bots online.
-- `--page` runs the real web page instead of the stand-in: headless Chrome with a fake microphone, linked to two bots. It checks linking, mic frames reaching Simple Voice Chat, a tone being decoded and played, "Talking now", mute, push to talk, player and master volume, the floating window, two pages hearing each other, that nothing is sent outside a call, and that unlinking lets go of the microphone. Screenshots of the live screen go to `.run/e2e/<version>/screens/`. Needs Google Chrome and Python Playwright (`pip install playwright`). Snapshots of the floating window go to `.run/e2e/<version>/pip-*.png`.
+- `--page` runs the real web page instead of the stand-in: headless Chrome with a fake microphone, linked to two bots. It checks linking, mic frames reaching Simple Voice Chat, a tone being decoded and played, "Talking now", mute, push to talk, player and master volume, the floating window, two pages hearing each other, that nothing is sent outside a call, and that unlinking lets go of the microphone. Against a scripted relay it also checks an outdated page, a connection that stops answering, deafen over a reconnect, an expired code, a microphone that fails, and the phone and tablet layout. Screenshots of the live screen go to `.run/e2e/<version>/screens/`. Needs Google Chrome and Python Playwright (`pip install playwright`). Snapshots of the floating window go to `.run/e2e/<version>/pip-*.png`.
 
 ## Scenarios
 
@@ -34,12 +34,14 @@ Options:
 3. `web_to_game`: the page sends Opus; Simple Voice Chat gets microphone packets from the bot.
 4. `server_switch`: the bot moves to the second server; audio works there without a new code.
 5. `relay_restart`: the relay is killed and started again; the page resumes with its token and audio is back within 20 seconds.
+6. `hidden`: a hidden speaker is neither heard nor named, and Simple Voice Chat is not told about a hidden web player until they show up. Runs right after linking.
+7. `unlink`: `/voice unlink` sends the page back to a code, and its old token no longer works.
 
 ## Files
 
 - `bot.cjs`: test players. Commands come as JSON lines on stdin.
 - `browser_standin.cjs`: plays the web page's side of the relay protocol.
-- `e2e-helper/`: a small Paper plugin for the bench only (plays a tone, counts microphone packets). It is a separate build and never part of VoiceGate's jars.
+- `e2e-helper/`: a small Paper plugin for the bench only (plays a tone, counts microphone packets, hides a player). It is a separate build and never part of VoiceGate's jars.
 - `fixtures/opus/`: a few 20 ms Opus frames of a 440 Hz tone, made with Simple Voice Chat's encoder.
 
 Server folders, logs and downloads go to `.run/e2e/`.

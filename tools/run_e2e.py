@@ -38,13 +38,14 @@ FORWARDING_SECRET = "bench-forwarding-secret"
 # Pinned builds, so every run tests the same servers.
 PAIRS = {
     "1.21.11": {"paper": 132, "svc": "bukkit-2.6.11", "via": False},
-    "26.3": {"paper": 223, "svc": "bukkit-2.6.24", "via": True},
+    "26.3": {"paper": 277, "svc": "bukkit-2.6.27", "via": True},
 }
 VELOCITY = ("3.5.1", 615)
 VIA = "5.12.1"
 # The bots speak 1.21.11 (the newest version minecraft-protocol knows well); 26.3 servers get ViaVersion and ViaBackwards for them.
 CLIENT_VERSION = "1.21.11"
 LINKED_TEXT = "Your browser is connected to voice chat"
+UNLINKED_TEXT = "Your browser is disconnected from voice chat"
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("--modules", required=True, type=Path, help="node_modules folder with minecraft-protocol")
@@ -465,6 +466,34 @@ def scenarios(bench):
         return False
     time.sleep(1)
 
+    # 6. Hidden players, before the page has learned any name.
+    if wanted("hidden"):
+        helper(s1, f"hide {speaker} on", rf"VGH hide {speaker} on")
+        time.sleep(0.5)
+        start = web.mark()
+        played, heard, stats = play_and_hear(bench, s1, "a", speaker, 50, 2)
+        named = any(speaker in e["msg"]["names"].values() for e in web.since(start, s="a", type="msg") if e["msg"]["t"] == "names")
+        check(p + "6 hidden: a hidden speaker is neither heard nor named", played and stats and stats["heard"] == 0 and not named, (heard, stats))
+        helper(s1, f"hide {speaker} off", rf"VGH hide {speaker} off")
+        helper(s1, f"hide {listener} on", rf"VGH hide {listener} on")
+        time.sleep(0.5)
+        web.send(s="a", op="send", msg={"t": "deafen", "on": True})
+        time.sleep(0.5)
+        while_hidden = helper(s1, f"conn {listener}", r"VGH conn [^\n]*")
+        helper(s1, f"hide {listener} off", rf"VGH hide {listener} off")
+        time.sleep(0.5)
+        shown = helper(s1, f"conn {listener}", r"VGH conn [^\n]*")
+        check(p + "6b hidden: Simple Voice Chat is told about a hidden web player only once they show up",
+              while_hidden and "disabled=false" in while_hidden.group(0) and shown and "connected=true disabled=true" in shown.group(0),
+              (while_hidden and while_hidden.group(0), shown and shown.group(0)))
+        web.send(s="a", op="send", msg={"t": "deafen", "on": False})
+        s1.command(f"minecraft:gamemode spectator {speaker}")
+        time.sleep(0.5)
+        played, heard, stats = play_and_hear(bench, s1, "a", speaker, 50, 2)
+        check(p + "6c hidden: a spectator nearby is not heard", played and stats and stats["heard"] == 0, (heard, stats))
+        s1.command(f"minecraft:gamemode survival {speaker}")
+        time.sleep(0.5)
+
     # 2. Game to web, with stock permissions: nobody is granted voicechat.listen, which SVC allows by default.
     if wanted("game_to_web"):
         start = web.mark()
@@ -535,6 +564,22 @@ def scenarios(bench):
             time.sleep(1)
             count, line = mic_count(s2, offline_uuid(listener))
             check(p + "4b server_switch: mic reaches SVC on s2", count > 0, line)
+
+    # 7. Unlink from the game.
+    if wanted("unlink"):
+        start = web.mark()
+        bot_start = bots.mark()
+        bots.send(name=listener, cmd="voice unlink")
+        code = code_for(web, "a", start)
+        told = bots.wait(lambda e: e.get("name") == listener and e.get("type") == "chat" and UNLINKED_TEXT in e["text"], 5, bot_start)
+        # The stand-in comes back with its old token, which must no longer count.
+        start = web.mark()
+        web.send(s="a", op="close")
+        time.sleep(0.5)
+        web.send(s="a", op="open")
+        again = code_for(web, "a", start)
+        check(p + "7 unlink: /voice unlink cuts the page off for good", code and told and again
+              and not any(e["msg"]["t"] == "linked" for e in web.since(start, s="a", type="msg")), (web.since(start, s="a"), bots.since(bot_start)))
     return True
 
 
@@ -662,6 +707,156 @@ def open_pip(page):
     return until(page, "document.pictureInPictureElement !== null", 3)
 
 
+FIRST_MIC_FAILS = """(() => {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    let first = true;
+    navigator.mediaDevices.getUserMedia = (...args) => {
+        if (!first) return real(...args);
+        first = false;
+        return Promise.reject(new DOMException('in use', 'NotReadableError'));
+    };
+})()"""
+MEDIA_KEYS = """(() => {
+    window.__keys = {};
+    navigator.mediaSession.setActionHandler = (action, handler) => { window.__keys[action] = handler; };
+})()"""
+
+
+def page_states(pw, browser, p, shots):
+    """What the page does on its own, against a scripted relay: no game server and no real link."""
+    def shown(page, id):
+        return page.evaluate(f"!document.getElementById('{id}').hidden")
+
+    def open_with(on_message, context={}, script=None):
+        ctx = browser.new_context(permissions=["microphone"], **context)
+        page = ctx.new_page()
+        if script:
+            page.add_init_script(script)
+        sent = []
+
+        def relay(ws):
+            def receive(raw):
+                if isinstance(raw, str):
+                    sent.append(json.loads(raw))
+                    on_message(ws, sent[-1])
+            ws.on_message(receive)
+        page.route_web_socket("**/ws", relay)
+        page.goto(f"http://127.0.0.1:{RELAY_PORT}/")
+        page.click("#start")
+        return page, sent
+
+    def say(ws, **msg):
+        ws.send(json.dumps(msg))
+
+    def live(disabled=False, pong=True):
+        def relay(ws, msg):
+            if msg["t"] == "hello":
+                say(ws, t="linked", uuid=offline_uuid("VgPage"), name="VgPage", token="x")
+                say(ws, t="status", state="ready", server="s1", name="VgPage")
+                say(ws, t="vstate", disabled=disabled, group=None, groups=[
+                    {"id": offline_uuid("g"), "name": "From the mod", "type": "normal", "password": True, "joinable": False, "members": 2}])
+            elif msg["t"] == "ping" and pong:
+                say(ws, t="pong")
+        return relay
+
+    page, _ = open_with(lambda ws, msg: ws.close(code=4004))
+    check(p + "an outdated page says so and stops reconnecting", until(page, "!document.getElementById('screen-outdated').hidden", 5)
+          and not shown(page, "notice-reconnect"), page.inner_text("main")[:200])
+    page.context.close()
+
+    codes = []
+    conns = []
+
+    def code_only(ws, msg):
+        if msg["t"] == "hello":
+            conns.append((ws, msg.get("token")))
+            say(ws, t="code", code="123456")
+        elif msg["t"] == "ping":
+            say(ws, t="pong")
+    page, _ = open_with(code_only)
+    until(page, "document.getElementById('code-a').textContent === '123'", 5)
+    # What another tab does when it links.
+    page.evaluate("localStorage.setItem('voice.token', 'of-the-other-tab')")
+    conns[0][0].close(code=1001)
+    page.wait_for_timeout(2500)
+    check(p + "a tab on its code screen does not take the token of another tab", [token for _, token in conns] == [None, None]
+          and page.evaluate("localStorage.getItem('voice.token')") == "of-the-other-tab", [token for _, token in conns])
+    page.context.close()
+
+    def short_code(ws, msg):
+        if msg["t"] in ("hello", "newCode"):
+            codes.append(msg["t"])
+            say(ws, t="code", code="123456")
+        elif msg["t"] == "ping":
+            say(ws, t="pong")
+    page, _ = open_with(short_code)
+    until(page, "document.getElementById('code-a').textContent === '123'", 5)
+    page.evaluate("window.voice.state.expiresAt = Date.now() - 1")
+    # Not time.sleep: the scripted relay only answers while Playwright runs.
+    page.wait_for_timeout(2500)
+    check(p + "an expired code is replaced by itself, once", codes == ["hello", "newCode"], codes)
+    page.context.close()
+
+    page, sent = open_with(live(pong=False), script=MEDIA_KEYS)
+    until(page, "!document.getElementById('screen-live').hidden", 5)
+    muted = "document.getElementById('mute').getAttribute('aria-pressed')"
+    keys = []
+    for _ in range(2):
+        page.evaluate("window.__keys.pause()")
+        keys.append(page.evaluate(muted))
+    check(p + "the floating window's one button mutes and unmutes", keys == ["true", "false"], keys)
+    check(p + "a group with an unknown password offers no Join button",
+          page.evaluate("document.querySelector('.group .join').hidden && !document.querySelector('.group-note').hidden"), None)
+    page.click("#deafen")
+    started = time.time()
+    lost = until(page, "!document.getElementById('notice-reconnect').hidden", 15)
+    check(p + "a connection that stops answering is given up within 13 s", lost and time.time() - started < 13, round(time.time() - started, 1))
+    back = until(page, "document.getElementById('notice-reconnect').hidden && !document.getElementById('screen-live').hidden", 5)
+    page.wait_for_timeout(500)
+    after = sent[max(i for i, m in enumerate(sent) if m["t"] == "hello"):]
+    check(p + "deafen is kept over a reconnect and sent again", back and {"t": "deafen", "on": True} in after
+          and page.evaluate("document.getElementById('deafen').getAttribute('aria-pressed')") == "true", after)
+    page.context.close()
+
+    page, sent = open_with(live(disabled=True))
+    until(page, "!document.getElementById('screen-live').hidden", 5)
+    page.wait_for_timeout(500)
+    check(p + "a page that takes over follows the game server's deafen", not any(m["t"] == "deafen" for m in sent)
+          and page.evaluate("document.getElementById('deafen').getAttribute('aria-pressed')") == "true", sent)
+    page.context.close()
+
+    page, _ = open_with(live(), script=FIRST_MIC_FAILS)
+    until(page, "!document.getElementById('screen-live').hidden", 5)
+    failed = shown(page, "notice-mic-device") and shown(page, "mic-retry")
+    page.set_viewport_size({"width": 360, "height": 800})
+    page.screenshot(path=str(shots / "mic-failed-360.png"), full_page=True)
+    page.click("#mic-retry")
+    check(p + "a microphone that failed can be tried again", failed and until(page, "document.getElementById('notice-mic-device').hidden", 5)
+          and not shown(page, "mic-retry"), failed)
+    page.context.close()
+
+    # Chrome on a large tablet says it is a desktop browser; only the touch screen gives it away.
+    tablet = {"has_touch": True, "is_mobile": True, "viewport": {"width": 1000, "height": 700}, "user_agent": browser.new_context().new_page().evaluate(
+        "navigator.userAgent")}
+    for name, device in (("phone", {k: v for k, v in pw.devices["Pixel 7"].items() if k != "default_browser_type"}), ("tablet", tablet)):
+        page, _ = open_with(live(), context=device)
+        until(page, "!document.getElementById('screen-live').hidden", 5)
+        ok = page.evaluate("document.getElementById('talk-mode').hidden")
+        if page.evaluate("document.pictureInPictureEnabled"):
+            hint = "[...document.querySelectorAll('#screen-live .pip-hint')].some((h) => !h.hidden)"
+            # The microphone is already allowed here, so the start tap opened the window by itself.
+            ok = ok and until(page, "document.pictureInPictureElement !== null", 3) and until(page, f"!({hint})", 2)
+            page.evaluate("document.exitPictureInPicture()")
+            ok = ok and until(page, hint, 2)
+            page.screenshot(path=str(shots / f"{name}-live.png"), full_page=True)
+            page.click("#pip")
+            ok = ok and until(page, "document.pictureInPictureElement !== null", 3) and until(page, f"!({hint})", 2)
+        else:
+            print(f"  {name}: no picture in picture in this Chrome, hint not checked", flush=True)
+        check(p + f"{name}: treated as one, and told to open the floating window whenever it is closed", ok, page.inner_text("#screen-live")[:300])
+        page.context.close()
+
+
 def page_check(bench):
     """The real page in headless Chrome with a fake microphone, linked to bots on s1."""
     from playwright.sync_api import sync_playwright
@@ -680,6 +875,10 @@ def page_check(bench):
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={wav}",
             "--autoplay-policy=no-user-gesture-required"])
         try:
+            screens = bench.dir / "screens"
+            screens.mkdir(exist_ok=True)
+            page_states(pw, browser, p, screens)
+
             def open_page(name, shot=None):
                 """Opens a page and links it to the bot; None (with a FAIL recorded) if that does not work."""
                 context = browser.new_context(permissions=["microphone"])
@@ -827,8 +1026,6 @@ def page_check(bench):
                 if pip:
                     snapshot(b, bench.dir / "pip-live.png")
 
-                screens = bench.dir / "screens"
-                screens.mkdir(exist_ok=True)
                 a.evaluate("document.querySelectorAll('details.drawer').forEach((d) => { d.open = true; })")
                 for width, height in ((360, 800), (1280, 900)):
                     for scheme in ("light", "dark"):
