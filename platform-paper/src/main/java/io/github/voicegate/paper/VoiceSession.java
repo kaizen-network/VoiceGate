@@ -12,6 +12,7 @@ import io.github.voicegate.core.MicFrame;
 import io.github.voicegate.paper.PositionCache.Pose;
 
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,6 +44,8 @@ final class VoiceSession {
     final Set<UUID> newSenders = ConcurrentHashMap.newKeySet();
     /** Main thread only. Oldest first, so the oldest is dropped past {@link VoiceSessions#MAX_NAMED}. */
     final Set<UUID> named = new LinkedHashSet<>();
+    /** Stand-ins for the channels of hidden speakers, kept so that each stays one stream for the page. */
+    private final Map<UUID, UUID> hiddenChannels = new ConcurrentHashMap<>();
     private final PositionCache positions;
     private final Consumer<byte[]> out;
 
@@ -59,8 +62,13 @@ final class VoiceSession {
         if (closed || !mayListen || deafened) return;
         // SVC sends by distance only and leaves it to the mod to stay silent for a speaker the player cannot see.
         if (packet instanceof EntitySoundPacket entity && hidden.contains(entity.getEntityUuid())) return;
-        // A group's audio reaches its members either way, but without saying who it is.
-        UUID sender = hidden.contains(packet.getSender()) ? NOBODY : packet.getSender();
+        // A group's audio reaches its members either way, but without saying who it is. SVC uses the speaker's id for the channel too.
+        UUID sender = packet.getSender();
+        UUID channel = packet.getChannelId();
+        if (hidden.contains(sender)) {
+            sender = NOBODY;
+            channel = hiddenChannels.computeIfAbsent(channel, id -> UUID.randomUUID());
+        }
         newSenders.add(sender);
         byte kind = STATIC;
         boolean whisper = false;
@@ -85,7 +93,7 @@ final class VoiceSession {
             z = p.getZ();
         }
         try {
-            out.accept(new HeardFrame(player, packet.getChannelId(), sender, kind, whisper, distance, x, y, z,
+            out.accept(new HeardFrame(player, channel, sender, kind, whisper, distance, x, y, z,
                     packet.getSequenceNumber(), packet.getOpusEncodedData()).encodeForRelay());
         } catch (IllegalArgumentException tooLong) {
             // Opus larger than the protocol allows; the browser could not decode it anyway.

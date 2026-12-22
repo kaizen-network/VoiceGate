@@ -24,6 +24,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -250,16 +251,21 @@ class VoiceSessionTest {
         svc.hear(STEVE, voice);
         assertEquals(List.of(), binary, "from the very first frame, before any tick");
 
-        // A group's audio has no position and the mod plays it too, but the name stays out.
-        svc.hear(STEVE, staticPacket(OPUS));
-        assertEquals(new UUID(0, 0), onlyHeard().sender(), "the page may know this player's name from before");
+        // A group's audio has no position and the mod plays it too, but nothing in it says who speaks. SVC's channel is the speaker's id.
+        SoundPacket group = FakeVoicechat.packet(StaticSoundPacket.class, ALEX, ALEX, 7, OPUS, Map.of());
+        svc.hear(STEVE, group);
+        HeardFrame heard = onlyHeard();
+        assertEquals(new UUID(0, 0), heard.sender(), "the page may know this player's name from before");
+        assertNotEquals(ALEX, heard.channelId());
+        svc.hear(STEVE, group);
+        assertEquals(heard.channelId(), HeardFrame.decodeFromBackend(ByteBuffer.wrap(binary.get(1))).channelId(), "still one stream");
         sessions.tick();
         assertEquals(List.of(), names());
 
         hidden.clear();
         sessions.tick();
         svc.hear(STEVE, voice);
-        assertEquals(2, binary.size());
+        assertEquals(3, binary.size());
         sessions.tick();
         assertEquals(List.of(namesMsg(STEVE, Map.of(ALEX, "Alex"))), names());
     }
