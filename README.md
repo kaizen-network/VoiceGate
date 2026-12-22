@@ -2,13 +2,14 @@
 
 VoiceGate lets players without the Simple Voice Chat mod join voice chat from a web browser. It works for Java players who have not installed the mod and for Bedrock players who join through Geyser. Browser players hear nearby players and talk back like anyone running the mod.
 
-Built against the Simple Voice Chat API 2.6.0. Tested with Simple Voice Chat 2.6.11 and 2.6.24, on Paper 1.21.11 and 26.3.
+Built against the Simple Voice Chat API 2.6.0. Tested with Simple Voice Chat 2.6.11 and 2.6.27, on Paper 1.21.11 and 26.3.
 
 ## How it works
 
 1. A player opens the voice page (for example `https://voice.example.com`) and taps Start. The page shows a 6-digit code.
 2. In the game the player types `/voice <code>`, or runs `/voice` and enters the code in the box that opens.
 3. The page is now linked to that player and voice starts. Next time the same browser starts without a code, for 7 days.
+4. `/voice unlink` in the game disconnects the linked browser and stops it from coming back, for example after typing a code that someone else sent.
 
 Three parts make this work: the relay (one per network, serves the page), the plugin (on each Paper server with Simple Voice Chat), and the page.
 
@@ -44,7 +45,7 @@ Needs Simple Voice Chat. Optional:
 | `command` | `voice` | The player command. Set the relay's `VOICE_COMMAND` to the same name, so the page shows the right command. Lowercase letters, digits, `_` or `-`. |
 | `aliases` | `[vc]` | Other names for the command. |
 | `page-url` | `https://voice.example.com` | The page players open, shown when they run the command. |
-| `messages` | English and Indonesian | Player messages. Players whose game language is Indonesian get `id`, everyone else `en`. In `prompt`, `{url}` becomes `page-url` and `{command}` the command. |
+| `messages` | English and Indonesian | Player messages. Players whose game language is Indonesian get `id`, everyone else `en`. `{command}` becomes the command, and in `prompt` `{url}` becomes `page-url`. |
 
 Permissions (Simple Voice Chat's own, checked for browser players too):
 
@@ -54,15 +55,17 @@ Permissions (Simple Voice Chat's own, checked for browser players too):
 | `voicechat.speak` | Simple Voice Chat's default | Talking. The browser's microphone goes through Simple Voice Chat's normal path, so its own checks apply. |
 | `voicechat.groups` | true | Joining, leaving and creating groups from the page. |
 
+Browser players do not hear nearby players who are hidden from them (vanished with a plugin that uses Bukkit's `hidePlayer`, or in spectator mode), the same as with the mod. In a shared group they do hear them, as "Someone". A hidden player who uses web voice is not shown as connected to anyone.
+
 ## Relay
 
-The relay serves the voice page at `/`, the page branding at `/brand.json`, browsers at `/ws` and game servers at `/backend`. Links survive a restart because the resume token is signed with `RELAY_SECRET`. The only thing it keeps on disk is `revoked.txt` in `DATA_DIR`: which players' older tokens no longer count, written when a page unlinks or the player links again with a new code. Mount a volume there, or an unlink stops holding after the container is recreated.
+The relay serves the voice page at `/`, the page branding at `/brand.json`, browsers at `/ws` and game servers at `/backend`. Links survive a restart because the resume token is signed with `RELAY_SECRET`. The only thing it keeps on disk is `revoked.txt` in `DATA_DIR`: which players' older tokens no longer count, written when a page unlinks, a player types `/voice unlink`, or the player links again with a new code. Mount a volume there, or an unlink stops holding after the container is recreated.
 
 | Variable | Default | Required | Purpose |
 |---|---|---|---|
 | `RELAY_SECRET` | | yes, 32+ characters | Signs the tokens that let a browser rejoin without a new code. Changing it signs everyone out. |
 | `DATA_DIR` | `/app/data` | no | Writable folder for `revoked.txt`. The relay will not start if it is missing or read-only. |
-| `BACKEND_SECRET` | | yes, 32+ characters | Shared with the game server plugin. |
+| `BACKEND_SECRET` | | yes, 32+ characters | Shared with the game server plugin. Must differ from `RELAY_SECRET`. |
 | `PORT` | `8080` | no | HTTP port. |
 | `WEB_ROOT` | `/app/web` | no | Folder with the page files. |
 | `BRAND_NAME` | `Voice` | no | Name shown on the page. |
@@ -89,7 +92,11 @@ docker run -d -p 8080:8080 -v voicegate-data:/app/data \
 
 Then point the plugin at `wss://voice.example.com/backend` and players at `https://voice.example.com`.
 
-The relay logs connection counts every 5 minutes, and errors. It never logs audio, codes, tokens or secrets.
+The image has a health check and gives Java a 384 MB heap (`JAVA_OPTS`), so a container memory limit of 640 MB fits. That is meant for a few hundred pages at once; raise both for more. The relay refuses pages past 2000.
+
+Update the relay and the plugin together. When a new version changes the protocol, an older plugin says so in the server log, and an open page asks the player to reload it.
+
+The relay logs which game servers connect and disconnect, connection counts every 5 minutes, and errors. It never logs audio, codes, tokens or secrets.
 
 ### Reverse proxy and Cloudflare
 
@@ -111,7 +118,9 @@ location / {
 }
 ```
 
-With Cloudflare in front, keep WebSockets turned on (the default).
+With Cloudflare in front, keep WebSockets turned on (the default), and set Browser Cache TTL to "Respect Existing Headers" for this host, so players get a new page right after an update.
+
+Anyone who knows `BACKEND_SECRET` can act as a game server for every player. If your game servers have fixed addresses, let only those reach `/backend` at the proxy. The relay does not see player addresses, so also limit connections per address on `/ws` at the proxy. Otherwise one person can fill the 2000 places.
 
 ## Browser support
 
