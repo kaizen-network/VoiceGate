@@ -44,6 +44,15 @@
     <p class="countdown" id="countdown"></p>
     <button class="button" id="new-code" type="button" data-i18n="codeNew" hidden></button>
     <ol class="steps">
+      <li id="code-pip-step" hidden>
+        <div>
+          <button class="toggle pip-open" type="button" hidden>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="6.5" height="5" rx="1"/></svg>
+            <span data-i18n="codePip"></span>
+          </button>
+          <p class="hint pip-hint" data-i18n="pipHint" hidden></p>
+        </div>
+      </li>
       <li data-i18n="codeStep1"></li>
       <li id="code-step2"></li>
       <li data-i18n="codeStep3"></li>
@@ -53,7 +62,6 @@
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="6.5" height="5" rx="1"/></svg>
       <span data-i18n="pip"></span>
     </button>
-    <p class="hint pip-hint" data-i18n="pipHint" hidden></p>
   </section>
 
   <section class="screen center" id="screen-waiting" data-title="waitingTitle" hidden>

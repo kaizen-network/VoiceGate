@@ -702,8 +702,8 @@ def snapshot(page, path):
 
 
 def open_pip(page):
-    page.evaluate("document.querySelector('.pip-open:not(#pip)').hidden = false; document.querySelector('#pip').hidden = false")
-    page.click("#pip" if page.evaluate("!document.getElementById('screen-live').hidden") else ".pip-open")
+    page.evaluate("document.querySelector('#code-pip').hidden = false; document.querySelector('#pip').hidden = false")
+    page.click("#pip" if page.evaluate("!document.getElementById('screen-live').hidden") else "#code-pip")
     return until(page, "document.pictureInPictureElement !== null", 3)
 
 
@@ -855,6 +855,28 @@ def page_states(pw, browser, p, shots):
             print(f"  {name}: no picture in picture in this Chrome, hint not checked", flush=True)
         check(p + f"{name}: treated as one, and told to open the floating window whenever it is closed", ok, page.inner_text("#screen-live")[:300])
         page.context.close()
+
+        page, _ = open_with(code_only, context={**device, "viewport": {"width": 360, "height": 640}})
+        until(page, "document.getElementById('code-a').textContent === '123'", 5)
+        first = "document.querySelector('.steps li:not([hidden])')"
+        if page.evaluate("document.pictureInPictureEnabled"):
+            until(page, "document.pictureInPictureElement !== null", 3)
+            page.evaluate("document.exitPictureInPicture()")
+            ok = until(page, f"{first}.id === 'code-pip-step' && !{first}.classList.contains('done')", 2) and page.evaluate(
+                "document.getElementById('code-pip').hidden")
+            page.screenshot(path=str(shots / f"{name}-code.png"), full_page=True)
+            page.click("#code-pip-step .pip-open")
+            ok = ok and until(page, f"document.pictureInPictureElement !== null && {first}.classList.contains('done')", 3)
+            page.screenshot(path=str(shots / f"{name}-code-open.png"), full_page=True)
+            check(p + f"{name}: opening the floating window is the first step on the code screen, and is ticked off", ok, page.inner_text("main")[:300])
+        page.context.close()
+
+    page, _ = open_with(code_only)
+    until(page, "document.getElementById('code-a').textContent === '123'", 5)
+    check(p + "a computer gets the code steps without the floating window step", page.evaluate(
+        "document.getElementById('code-pip-step').hidden && document.getElementById('code-pip').hidden === !document.pictureInPictureEnabled"),
+        page.inner_text("main")[:300])
+    page.context.close()
 
 
 def page_check(bench):

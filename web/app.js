@@ -520,6 +520,10 @@ function render() {
         button.classList.toggle('prominent', pipNeeded);
     }
     for (const hint of document.querySelectorAll('.pip-hint')) hint.hidden = !pipNeeded;
+    // On a phone it is the first step, since the code is out of sight once the game is in front; elsewhere it is an extra below the steps.
+    $('code-pip-step').hidden = !(isPhone && caps.pip);
+    $('code-pip-step').classList.toggle('done', !pipNeeded);
+    if (isPhone) $('code-pip').hidden = true;
 
     $('live-as').hidden = !st.name;
     $('live-as').textContent = st.name ? t('liveAs', {name: st.name}) : '';
