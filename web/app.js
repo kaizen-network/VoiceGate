@@ -734,9 +734,17 @@ function luminance(color) {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+// Served with the page, so the browser does not have to contact Google for these.
+const BUNDLED_FONTS = new Map([['Inter', 'inter'], ['Plus Jakarta Sans', 'plus-jakarta-sans']]);
+
 function font(family, variable) {
     if (typeof family !== 'string' || !/^[A-Za-z0-9 ]{1,60}$/.test(family.trim())) return;
     const name = family.trim();
+    document.documentElement.style.setProperty(variable, `"${name}", ${SYSTEM_FONT}`);
+    if (BUNDLED_FONTS.has(name)) {
+        document.fonts.add(new FontFace(name, `url(fonts/${BUNDLED_FONTS.get(name)}.woff2)`, {weight: '400 800', display: 'swap'}));
+        return;
+    }
     const url = (weights) => 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(name).replace(/%20/g, '+')
         + weights + '&display=swap';
     const link = document.createElement('link');
@@ -748,7 +756,6 @@ function font(family, variable) {
         if (tries.length) link.href = url(tries.shift());
     };
     document.head.append(link);
-    document.documentElement.style.setProperty(variable, `"${name}", ${SYSTEM_FONT}`);
 }
 
 /* Wiring */

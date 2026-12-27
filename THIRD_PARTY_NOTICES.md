@@ -31,12 +31,15 @@ The Docker image is built on `eclipse-temurin:25.0.5.1_2-jre`. The Java runtime 
 
 ## Page
 
-The voice page bundles no code from other projects.
+The voice page bundles no code from other projects. It includes two fonts, latin characters only, both under the SIL Open Font License 1.1:
+
+- Inter, `web/fonts/inter.woff2`, license in `web/fonts/inter-OFL.txt`
+- Plus Jakarta Sans, `web/fonts/plus-jakarta-sans.woff2`, license in `web/fonts/plus-jakarta-sans-OFL.txt`
 
 Development and test dependencies are listed in the Gradle lock files.
 
 ## Data sent to third parties
 
-When `BRAND_FONT_DISPLAY` or `BRAND_FONT_BODY` is set, the page loads that font from Google Fonts (`fonts.googleapis.com` and `fonts.gstatic.com`), so the player's browser contacts Google. When `BRAND_LOGO_URL` is set, the browser loads the logo from that address.
+When `BRAND_FONT_DISPLAY` or `BRAND_FONT_BODY` names a font other than the two above, the page loads it from Google Fonts (`fonts.googleapis.com` and `fonts.gstatic.com`), so the player's browser contacts Google. When `BRAND_LOGO_URL` is set, the browser loads the logo from that address.
 
 Nothing else is sent anywhere. Audio goes only between the browser, the relay and the game server, and is not stored.

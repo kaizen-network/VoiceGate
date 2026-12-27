@@ -759,6 +759,16 @@ def page_states(pw, browser, p, shots):
                 say(ws, t="pong")
         return relay
 
+    page = browser.new_context().new_page()
+    asked = []
+    page.on("request", lambda request: asked.append(request.url))
+    page.route("**/brand.json", lambda route: route.fulfill(json={"name": "Voice", "fontDisplay": "Plus Jakarta Sans", "fontBody": "Inter"}))
+    page.goto(f"http://127.0.0.1:{RELAY_PORT}/")
+    loaded = until(page, "['Inter', 'Plus Jakarta Sans'].every((name) => [...document.fonts].some((f) => f.family.replaceAll('\"', '') === name"
+                   " && f.status === 'loaded'))", 5)
+    check(p + "the fonts that come with the page load from it, without asking Google", loaded and not any("google" in u for u in asked), asked)
+    page.context.close()
+
     page, _ = open_with(lambda ws, msg: ws.close(code=4004))
     check(p + "an outdated page says so and stops reconnecting", until(page, "!document.getElementById('screen-outdated').hidden", 5)
           and not shown(page, "notice-reconnect"), page.inner_text("main")[:200])

@@ -71,8 +71,8 @@ The relay serves the voice page at `/`, the page branding at `/brand.json`, brow
 | `BRAND_NAME` | `Voice` | no | Name shown on the page. |
 | `BRAND_LOGO_URL` | none | no | `https://` URL of a logo image. |
 | `BRAND_ACCENT` | `#5b8def` | no | Accent color. |
-| `BRAND_FONT_DISPLAY` | system font | no | Google Fonts family for headings. |
-| `BRAND_FONT_BODY` | system font | no | Google Fonts family for text. |
+| `BRAND_FONT_DISPLAY` | system font | no | Font family for headings: `Inter` and `Plus Jakarta Sans` come with the page, any other name is loaded from Google Fonts. |
+| `BRAND_FONT_BODY` | system font | no | Font family for text, same choices. |
 | `BRAND_HOME_URL` | none | no | Link back to your site. |
 | `VOICE_COMMAND` | `voice` | no | The in-game command the page tells players to type, without the slash. Set it to the plugin's `command`. Letters a-z, digits, `_` or `-`, up to 32. |
 
@@ -138,7 +138,7 @@ The page needs WebCodecs with Opus for audio, and picture in picture to keep a p
 - Audio passes through the relay and is never decoded or stored, there or on the game servers.
 - The relay keeps the UUIDs of players who unlinked or linked again in the last 7 days, with the time, in `revoked.txt`.
 - The page stores its resume token, language, talk mode and volumes in the browser's local storage. Unlinking removes the token.
-- The page loads nothing from other sites, except fonts from Google Fonts when `BRAND_FONT_DISPLAY` or `BRAND_FONT_BODY` is set, and the logo from `BRAND_LOGO_URL` when set.
+- The page loads nothing from other sites, except fonts from Google Fonts when `BRAND_FONT_DISPLAY` or `BRAND_FONT_BODY` names a font that does not come with it, and the logo from `BRAND_LOGO_URL` when set.
 
 ## License
 
