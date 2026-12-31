@@ -20,7 +20,7 @@ distributions.main {
     }
 }
 
-// Same bytes from the same sources, on any machine.
+// No build times or file order in the archive, so two builds on one machine are the same.
 tasks.withType<AbstractArchiveTask>().configureEach {
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
