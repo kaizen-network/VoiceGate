@@ -67,7 +67,8 @@ class RelayClientTest {
     private void startRelay(int port) throws Exception {
         Files.writeString(web.resolve("index.html"), "<p>voice page</p>");
         Hub hub = new Hub(new LinkCodes(Clock.SYSTEM, new Random(7)), tokens, new Revocations(web.resolve("revoked.txt"), Clock.SYSTEM), Clock.SYSTEM);
-        relay = new RelayServer(port, hub, SECRET.getBytes(StandardCharsets.UTF_8), web, RelayServer.Brand.fromEnv(Map.of()));
+        relay = new RelayServer(port, hub, SECRET.getBytes(StandardCharsets.UTF_8), web, web.resolve("page"),
+                RelayServer.Brand.fromEnv(Map.of()), RelayServer.Limits.fromEnv(Map.of()));
         relay.start();
     }
 

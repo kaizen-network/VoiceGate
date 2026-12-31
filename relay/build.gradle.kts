@@ -10,3 +10,20 @@ dependencies {
 application {
     mainClass.set("io.github.voicegate.relay.RelayMain")
 }
+
+// The page travels with the relay, in web/ next to lib/. RelayMain looks for it there.
+distributions.main {
+    distributionBaseName.set("VoiceGate-Relay")
+    contents {
+        from(rootProject.file("web")) { into("web") }
+        from(rootProject.files("LICENSE", "THIRD_PARTY_NOTICES.md"))
+    }
+}
+
+// Same bytes from the same sources, on any machine.
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
+tasks.distTar { enabled = false }

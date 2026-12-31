@@ -36,7 +36,9 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -62,7 +64,8 @@ class RelayServerTest {
     private void start(RelayServer.Brand brand, Duration helloTimeout, int browserQueue) throws Exception {
         Files.writeString(web.resolve("index.html"), "<p>voice page</p>");
         Hub hub = new Hub(new LinkCodes(Clock.SYSTEM, new Random(7)), tokens, new Revocations(web.resolve("revoked.txt"), Clock.SYSTEM), Clock.SYSTEM);
-        server = new RelayServer(0, hub, SECRET.getBytes(StandardCharsets.UTF_8), web, brand, helloTimeout, browserQueue, 16);
+        server = new RelayServer(0, hub, SECRET.getBytes(StandardCharsets.UTF_8), web, web.resolve("page"), brand,
+                new RelayServer.Limits(helloTimeout, browserQueue, 16, "X-Forwarded-For", 3));
         server.start();
     }
 
@@ -85,9 +88,15 @@ class RelayServerTest {
 
     /** A client that reads only the first {@code reads} messages, then stops reading the socket. */
     private Client connect(String path, long reads) throws Exception {
-        Client client = new Client(reads);
-        http.newWebSocketBuilder()
-                .buildAsync(URI.create("ws://localhost:" + server.port() + path), client)
+        return open(http.newWebSocketBuilder(), path, new Client(reads));
+    }
+
+    private Client connectFrom(String forwardedFor, String path) throws Exception {
+        return open(http.newWebSocketBuilder().header("X-Forwarded-For", forwardedFor), path, new Client(Long.MAX_VALUE));
+    }
+
+    private Client open(WebSocket.Builder builder, String path, Client client) throws Exception {
+        builder.buildAsync(URI.create("ws://localhost:" + server.port() + path), client)
                 .get(5, TimeUnit.SECONDS);
         return client;
     }
@@ -402,6 +411,52 @@ class RelayServerTest {
     }
 
     @Test
+    void oneAddressCannotTakeEveryPlace() throws Exception {
+        start();
+        Client first = connectFrom("198.51.100.7", "/ws");
+        connectFrom("203.0.113.1, 198.51.100.7", "/ws");
+        connectFrom("198.51.100.7", "/ws");
+        // The proxy adds the last entry; what the client wrote before it does not count.
+        assertEquals(1013, connectFrom("192.0.2.99, 198.51.100.7", "/ws").closeCode());
+
+        Client other = connectFrom("198.51.100.8", "/ws");
+        other.send(BROWSER_HELLO);
+        other.await("code");
+        // Counted per endpoint, so a full house of pages leaves room for a game server behind the same address.
+        Client plugin = connectFrom("198.51.100.7", "/backend");
+        plugin.send(HELLO);
+        plugin.await("welcome");
+
+        first.close();
+        first.closeCode();
+        Client next = connectFrom("198.51.100.7", "/ws");
+        next.send(BROWSER_HELLO);
+        next.await("code");
+    }
+
+    @Test
+    void addressComesFromTheLastEntryAndCountsAnIpv6NetworkAsOne() {
+        assertNull(RelayServer.address(null));
+        assertNull(RelayServer.address("  "));
+        assertEquals("198.51.100.7", RelayServer.address("203.0.113.1, 198.51.100.7"));
+        assertEquals(RelayServer.address("2001:db8:1:2::1"), RelayServer.address("2001:db8:1:2:ffff::9"));
+        assertNotEquals(RelayServer.address("2001:db8:1:2::1"), RelayServer.address("2001:db8:1:3::1"));
+        assertEquals("not:an:address", RelayServer.address("not:an:address"));
+    }
+
+    @Test
+    void limitsFromEnv() {
+        assertEquals(60, RelayServer.Limits.fromEnv(Map.of()).perAddress());
+        assertNull(RelayServer.Limits.fromEnv(Map.of("CLIENT_IP_HEADER", " ")).addressHeader());
+        RelayServer.Limits limits = RelayServer.Limits.fromEnv(Map.of("CLIENT_IP_HEADER", "CF-Connecting-IP", "MAX_PER_ADDRESS", "5"));
+        assertEquals("CF-Connecting-IP", limits.addressHeader());
+        assertEquals(5, limits.perAddress());
+        for (String bad : new String[] {"0", "-1", "many"}) {
+            assertThrows(IllegalArgumentException.class, () -> RelayServer.Limits.fromEnv(Map.of("MAX_PER_ADDRESS", bad)), bad);
+        }
+    }
+
+    @Test
     void malformedMessagesDoNotBreakSessions() throws Exception {
         start();
         Client backend = backend();
@@ -442,8 +497,8 @@ class RelayServerTest {
         assertTrue(response.headers().firstValue("Content-Type").orElse("").startsWith("application/json"));
         assertEquals("nosniff", response.headers().firstValue("X-Content-Type-Options").orElse(null));
         assertEquals(JsonParser.parseString(
-                "{\"name\":\"Voice\",\"logoUrl\":null,\"accent\":\"#5b8def\",\"fontDisplay\":null,\"fontBody\":null,\"homeUrl\":null,"
-                        + "\"command\":\"voice\"}"),
+                "{\"name\":\"Voice\",\"logoUrl\":null,\"iconUrl\":null,\"cssUrl\":null,\"accent\":\"#22b8cf\",\"theme\":\"auto\","
+                        + "\"fontDisplay\":null,\"fontBody\":null,\"homeUrl\":null,\"command\":\"voice\",\"language\":\"en\",\"languages\":[]}"),
                 JsonParser.parseString(response.body()));
     }
 
@@ -453,14 +508,63 @@ class RelayServerTest {
                 "BRAND_NAME", "Example Voice",
                 "BRAND_LOGO_URL", "https://example.com/logo.png",
                 "BRAND_ACCENT", "#ff8800",
+                "BRAND_THEME", "Dark",
+                "DEFAULT_LANGUAGE", "id",
                 "BRAND_FONT_DISPLAY", "Space Grotesk",
                 "BRAND_FONT_BODY", "Inter",
                 "BRAND_HOME_URL", "https://example.com",
                 "VOICE_COMMAND", "vc")), Duration.ofSeconds(10));
         assertEquals(JsonParser.parseString(
-                "{\"name\":\"Example Voice\",\"logoUrl\":\"https://example.com/logo.png\",\"accent\":\"#ff8800\","
-                        + "\"fontDisplay\":\"Space Grotesk\",\"fontBody\":\"Inter\",\"homeUrl\":\"https://example.com\",\"command\":\"vc\"}"),
+                "{\"name\":\"Example Voice\",\"logoUrl\":\"https://example.com/logo.png\",\"iconUrl\":null,\"cssUrl\":null,"
+                        + "\"accent\":\"#ff8800\",\"theme\":\"dark\",\"fontDisplay\":\"Space Grotesk\",\"fontBody\":\"Inter\","
+                        + "\"homeUrl\":\"https://example.com\",\"command\":\"vc\",\"language\":\"id\",\"languages\":[]}"),
                 JsonParser.parseString(get("/brand.json").body()));
+    }
+
+    @Test
+    void ownersPageFilesAreServedOverTheOnesThatComeWithThePage() throws Exception {
+        write("lang/en.json", "{\"languageName\":\"English\",\"startButton\":\"Start\",\"mute\":\"Mute\"}");
+        write("page/lang/en.json", "\uFEFF{\"startButton\":\"Join voice\"}");
+        write("page/lang/pt-br.json", "{\"languageName\":\"Português\",\"startButton\":\"Começar\",\"mute\":5}");
+        write("page/lang/broken.json", "{");
+        write("page/lang/es.json", "[]");
+        write("page/lang/../../secret.txt", "not for the page");
+        write("page/icon.png", "icon");
+        write("page/logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+        write("page/custom.css", "body{}");
+        write("page/notes.txt", "not for the page");
+        start();
+
+        JsonObject brand = JsonParser.parseString(get("/brand.json").body()).getAsJsonObject();
+        assertEquals("/custom/icon.png", brand.get("iconUrl").getAsString());
+        assertEquals("/custom/logo.svg", brand.get("logoUrl").getAsString());
+        assertEquals("/custom/custom.css", brand.get("cssUrl").getAsString());
+        assertEquals(JsonParser.parseString("[{\"code\":\"en\",\"name\":\"English\"},{\"code\":\"pt-br\",\"name\":\"Português\"}]"), brand.get("languages"));
+
+        // The owner's text wins and the rest stays; a value that is not text is left out.
+        assertEquals(JsonParser.parseString("{\"languageName\":\"English\",\"startButton\":\"Join voice\",\"mute\":\"Mute\"}"),
+                JsonParser.parseString(get("/lang/en.json").body()));
+        assertEquals(JsonParser.parseString("{\"languageName\":\"Português\",\"startButton\":\"Começar\"}"), JsonParser.parseString(get("/lang/pt-br.json").body()));
+
+        HttpResponse<String> logo = get("/custom/logo.svg");
+        assertTrue(logo.headers().firstValue("Content-Type").orElse("").startsWith("image/svg+xml"));
+        assertEquals("no-store", logo.headers().firstValue("Cache-Control").orElse(null));
+        assertTrue(logo.headers().firstValue("Content-Security-Policy").isPresent());
+        assertEquals("body{}", get("/custom/custom.css").body());
+        for (String path : new String[] {"/custom/notes.txt", "/custom/lang/en.json", "/custom/..%2Fsecret.txt", "/lang/broken.json", "/lang/es.json"}) {
+            assertEquals(404, get(path).statusCode(), path);
+        }
+    }
+
+    private void write(String path, String text) throws Exception {
+        Path file = web.resolve(path).normalize();
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, text);
+    }
+
+    @Test
+    void invalidThemeIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> RelayServer.Brand.fromEnv(Map.of("BRAND_THEME", "blue")));
     }
 
     @Test

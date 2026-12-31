@@ -14,13 +14,18 @@ import org.eclipse.jetty.websocket.api.Callback;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.ByteBuffer;
 import java.nio.channels.WritePendingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -64,23 +69,29 @@ public final class RelayServer {
             + "object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
     /** Page branding from the {@code BRAND_*} environment variables. */
-    public record Brand(String name, String logoUrl, String accent, String fontDisplay, String fontBody, String homeUrl, String command) {
+    public record Brand(String name, String logoUrl, String accent, String theme, String fontDisplay, String fontBody, String homeUrl,
+                        String command, String language) {
         private static final Pattern COMMAND = Pattern.compile("[a-z0-9_-]{1,32}");
+        private static final Set<String> THEMES = Set.of("auto", "light", "dark");
 
-        /** @throws IllegalArgumentException if {@code VOICE_COMMAND} is not a valid command name */
+        /** @throws IllegalArgumentException if {@code VOICE_COMMAND} or {@code BRAND_THEME} has a value the page cannot use */
         public static Brand fromEnv(Map<String, String> env) {
             String command = env(env, "VOICE_COMMAND", "voice");
             if (!COMMAND.matcher(command).matches()) {
                 throw new IllegalArgumentException("VOICE_COMMAND must be 1 to 32 characters of a-z, 0-9, _ or -, without the slash");
             }
+            String theme = env(env, "BRAND_THEME", "auto").toLowerCase(Locale.ROOT);
+            if (!THEMES.contains(theme)) throw new IllegalArgumentException("BRAND_THEME must be auto, light or dark");
             return new Brand(
                     env(env, "BRAND_NAME", "Voice"),
                     env(env, "BRAND_LOGO_URL", null),
-                    env(env, "BRAND_ACCENT", "#5b8def"),
+                    env(env, "BRAND_ACCENT", "#22b8cf"),
+                    theme,
                     env(env, "BRAND_FONT_DISPLAY", null),
                     env(env, "BRAND_FONT_BODY", null),
                     env(env, "BRAND_HOME_URL", null),
-                    command);
+                    command,
+                    env(env, "DEFAULT_LANGUAGE", "en").toLowerCase(Locale.ROOT));
         }
 
         // Blank counts as unset, since compose files often pass "VAR=" for an optional value.
@@ -89,15 +100,20 @@ public final class RelayServer {
             return value == null || value.isBlank() ? fallback : value.strip();
         }
 
-        String json() {
+        String json(PageFiles files) {
             JsonObject out = new JsonObject();
             out.addProperty("name", name);
-            out.addProperty("logoUrl", logoUrl);
+            out.addProperty("logoUrl", logoUrl == null ? files.logo() : logoUrl);
+            out.addProperty("iconUrl", files.icon());
+            out.addProperty("cssUrl", files.css());
             out.addProperty("accent", accent);
+            out.addProperty("theme", theme);
             out.addProperty("fontDisplay", fontDisplay);
             out.addProperty("fontBody", fontBody);
             out.addProperty("homeUrl", homeUrl);
             out.addProperty("command", command);
+            out.addProperty("language", language);
+            out.add("languages", files.languageList());
             return out.toString();
         }
     }
@@ -109,6 +125,8 @@ public final class RelayServer {
         /** Messages from this link queued for the hub thread. */
         final AtomicInteger pending = new AtomicInteger();
         final int maxPending;
+        /** Where the connection comes from, or null when the relay was not told how to find out. */
+        String address;
 
         Link(WsContext ctx, int maxPending) {
             this.ctx = ctx;
@@ -244,10 +262,9 @@ public final class RelayServer {
     private final Hub hub;
     private final byte[] backendSecret;
     private final Path webRoot;
+    private final PageFiles files;
     private final String brandJson;
-    private final Duration helloTimeout;
-    private final int browserQueue;
-    private final int maxConnections;
+    private final Limits limits;
     private final ScheduledExecutorService hubThread = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "voicegate-hub"));
     private final Map<String, Browser> browsers = new ConcurrentHashMap<>();
     private final Map<String, Backend> backends = new ConcurrentHashMap<>();
@@ -257,19 +274,31 @@ public final class RelayServer {
     private final AtomicLong overCap = new AtomicLong();
     private Javalin app;
 
-    public RelayServer(int port, Hub hub, byte[] backendSecret, Path webRoot, Brand brand) {
-        this(port, hub, backendSecret, webRoot, brand, Duration.ofSeconds(10), BROWSER_QUEUE, MAX_CONNECTIONS);
+    /**
+     * @param addressHeader the request header in which the reverse proxy passes on who connects, or null to not limit addresses. The relay only sees the proxy itself, so without it every player would share one address.
+     * @param perAddress    connections one address may have open on each endpoint; players on one mobile network can share an address
+     */
+    public record Limits(Duration helloTimeout, int browserQueue, int connections, String addressHeader, int perAddress) {
+        static final int PER_ADDRESS = 60;
+
+        /** @throws IllegalArgumentException if {@code MAX_PER_ADDRESS} is not a positive number */
+        public static Limits fromEnv(Map<String, String> env) {
+            String max = Brand.env(env, "MAX_PER_ADDRESS", Integer.toString(PER_ADDRESS));
+            if (!max.matches("[1-9][0-9]{0,5}")) throw new IllegalArgumentException("MAX_PER_ADDRESS must be a number of 1 or more");
+            return new Limits(Duration.ofSeconds(10), BROWSER_QUEUE, MAX_CONNECTIONS, Brand.env(env, "CLIENT_IP_HEADER", null), Integer.parseInt(max));
+        }
     }
 
-    RelayServer(int port, Hub hub, byte[] backendSecret, Path webRoot, Brand brand, Duration helloTimeout, int browserQueue, int maxConnections) {
+    /** @param custom the owner's page files, see {@link PageFiles}; it does not have to exist */
+    public RelayServer(int port, Hub hub, byte[] backendSecret, Path webRoot, Path custom, Brand brand, Limits limits) {
         this.port = port;
         this.hub = hub;
         this.backendSecret = backendSecret.clone();
         this.webRoot = webRoot;
-        this.brandJson = brand.json();
-        this.helloTimeout = helloTimeout;
-        this.browserQueue = browserQueue;
-        this.maxConnections = maxConnections;
+        this.files = PageFiles.load(webRoot, custom);
+        if (!files.hasLanguage(brand.language())) LOG.warn("DEFAULT_LANGUAGE {} has no language file, so the page falls back to English", brand.language());
+        this.brandJson = brand.json(files);
+        this.limits = limits;
     }
 
     public void start() {
@@ -293,7 +322,9 @@ public final class RelayServer {
                 ctx.header("Content-Security-Policy", CSP);
             });
             cfg.routes.get("/brand.json", ctx -> ctx.header("Cache-Control", "no-cache").contentType("application/json").result(brandJson));
-            cfg.routes.ws("/ws", ws -> endpoint(ws, browsers, Browser::new, browserQueue, this::browserText, this::browserBinary));
+            files.assets().forEach((path, file) ->
+                    cfg.routes.get(path, ctx -> ctx.header("Cache-Control", "no-store").contentType(file.type()).result(file.body())));
+            cfg.routes.ws("/ws", ws -> endpoint(ws, browsers, Browser::new, limits.browserQueue(), this::browserText, this::browserBinary));
             cfg.routes.ws("/backend", ws -> endpoint(ws, backends, Backend::new, BACKEND_QUEUE, this::backendText, this::backendBinary));
         }).start(port);
         hubThread.scheduleAtFixedRate(this::logCounts, COUNTS_EVERY_MINUTES, COUNTS_EVERY_MINUTES, TimeUnit.MINUTES);
@@ -334,18 +365,21 @@ public final class RelayServer {
                                            BiConsumer<L, JsonObject> onText, BiConsumer<L, ByteBuffer> onBinary) {
         ws.onConnect(ctx -> {
             // Per endpoint, so a flood of pages cannot keep the game servers out.
-            if (links.size() >= maxConnections) {
+            String address = limits.addressHeader() == null ? null : address(ctx.header(limits.addressHeader()));
+            if (links.size() >= limits.connections()
+                    || address != null && links.values().stream().filter(other -> address.equals(other.address)).count() >= limits.perAddress()) {
                 closeAndDrop(ctx, CLOSE_FULL);
                 return;
             }
             ctx.enableAutomaticPings(30, TimeUnit.SECONDS);
             ctx.session.setMaxOutgoingFrames(maxQueued);
             L link = create.apply(ctx);
+            link.address = address;
             if (link instanceof Browser) ctx.session.setMaxTextMessageSize(BROWSER_MAX_TEXT);
             links.put(ctx.sessionId(), link);
             hubThread.schedule(() -> {
                 if (!link.closed.get() && !link.accepted()) link.reject("no hello in time");
-            }, helloTimeout.toMillis(), TimeUnit.MILLISECONDS);
+            }, limits.helloTimeout().toMillis(), TimeUnit.MILLISECONDS);
         });
         ws.onMessage(ctx -> {
             L link = links.get(ctx.sessionId());
@@ -376,6 +410,23 @@ public final class RelayServer {
             if (link != null) lost(link);
         });
         ws.onError(ctx -> LOG.debug("WebSocket error: {}", ctx.error() == null ? "unknown" : ctx.error().getClass().getSimpleName()));
+    }
+
+    /**
+     * The address in a proxy's header, or null if there is none. Of a list, the last entry: that one was added by our own proxy, while the ones before it can be made up. For IPv6 the first half, because one connection usually comes with a whole /64 to pick from.
+     */
+    static String address(String header) {
+        if (header == null) return null;
+        String last = header.substring(header.lastIndexOf(',') + 1).strip();
+        if (last.isEmpty()) return null;
+        if (last.indexOf(':') < 0) return last;
+        try {
+            // Text with a colon is only ever read as an address, never looked up.
+            byte[] bytes = InetAddress.getByName(last).getAddress();
+            return HexFormat.of().formatHex(bytes, 0, Math.min(bytes.length, 8));
+        } catch (UnknownHostException e) {
+            return last;
+        }
     }
 
     /** Closes politely, then drops the socket, so a peer that ignores the close frame cannot keep it open. */

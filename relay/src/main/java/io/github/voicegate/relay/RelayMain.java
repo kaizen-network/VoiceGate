@@ -5,12 +5,14 @@ import io.github.voicegate.core.LinkCodes;
 import io.github.voicegate.core.ResumeToken;
 
 import java.io.IOException;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /** Starts the relay from environment variables. */
 public final class RelayMain {
@@ -25,12 +27,16 @@ public final class RelayMain {
         byte[] backendSecret = secret(env, "BACKEND_SECRET");
         // Every game server knows BACKEND_SECRET; with the same value it could also sign tokens for any player.
         if (Arrays.equals(relaySecret, backendSecret)) exit("RELAY_SECRET and BACKEND_SECRET must be different");
-        Path webRoot = Path.of(env.getOrDefault("WEB_ROOT", "/app/web"));
-        RelayServer.Brand brand = brand(env);
-        Revocations revocations = revocations(Path.of(env.getOrDefault("DATA_DIR", "/app/data")));
+        Path home = home();
+        Path webRoot = path(env, "WEB_ROOT", home.resolve("web"));
+        if (!Files.isRegularFile(webRoot.resolve("index.html"))) exit("WEB_ROOT " + webRoot + " does not hold the voice page");
+        Path dataDir = path(env, "DATA_DIR", home.resolve("data"));
+        RelayServer.Brand brand = checked(() -> RelayServer.Brand.fromEnv(env));
+        RelayServer.Limits limits = checked(() -> RelayServer.Limits.fromEnv(env));
+        Revocations revocations = revocations(dataDir);
 
         Hub hub = new Hub(new LinkCodes(Clock.SYSTEM, new SecureRandom()), new ResumeToken(relaySecret, Clock.SYSTEM), revocations, Clock.SYSTEM);
-        RelayServer server = new RelayServer(port, hub, backendSecret, webRoot, brand);
+        RelayServer server = new RelayServer(port, hub, backendSecret, webRoot, dataDir.resolve("page"), brand, limits);
         server.start();
         Runtime.getRuntime().addShutdownHook(new Thread(server::stop, "voicegate-shutdown"));
     }
@@ -45,15 +51,34 @@ public final class RelayMain {
         return exit("PORT must be a number from 1 to 65535");
     }
 
-    private static RelayServer.Brand brand(Map<String, String> env) {
+    /** The folder the relay is installed in: its jar is in {@code lib/}, next to {@code web/}. */
+    private static Path home() {
         try {
-            return RelayServer.Brand.fromEnv(env);
+            return Path.of(RelayMain.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getParent().getParent();
+        } catch (URISyntaxException e) {
+            return Path.of("").toAbsolutePath();
+        }
+    }
+
+    private static Path path(Map<String, String> env, String name, Path fallback) {
+        String value = env.get(name);
+        return value == null || value.isBlank() ? fallback : Path.of(value.strip());
+    }
+
+    private static <T> T checked(Supplier<T> setting) {
+        try {
+            return setting.get();
         } catch (IllegalArgumentException e) {
             return exit(e.getMessage());
         }
     }
 
     private static Revocations revocations(Path dataDir) {
+        try {
+            Files.createDirectories(dataDir);
+        } catch (IOException ignored) {
+            // Reported below.
+        }
         if (!Files.isDirectory(dataDir) || !Files.isWritable(dataDir)) {
             return exit("DATA_DIR " + dataDir + " must be a writable directory");
         }
