@@ -10,7 +10,7 @@ order: 8
 
 | Where | What | How long |
 | --- | --- | --- |
-| Relay, `revoked.txt` | UUIDs of players who unlinked or linked again, with the time | 7 days |
+| Relay, `revoked.txt` | UUIDs of players who linked or unlinked a browser, with the time | 7 days, then removed the next time anyone links or unlinks |
 | The player's browser | Its token, language, talk mode, and volumes | Until the player unlinks (token) or clears the site's data |
 
 Audio is never stored. The relay's log has no names, codes, tokens, or secrets. It shows which game servers connect, how many pages are open, and errors.

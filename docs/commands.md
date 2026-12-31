@@ -25,5 +25,5 @@ Browser players follow Simple Voice Chat's own permissions, so there is nothing 
 | Permission | Default | What it allows |
 | --- | --- | --- |
 | `voicechat.listen` | everyone | Hearing others |
-| `voicechat.speak` | Simple Voice Chat's default | Talking |
-| `voicechat.groups` | everyone | Joining, leaving, and creating groups on the page |
+| `voicechat.speak` | everyone | Talking |
+| `voicechat.groups` | everyone | Joining and creating groups on the page |

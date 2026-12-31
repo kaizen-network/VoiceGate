@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -63,6 +64,7 @@ public final class RelayServer {
     private static final int BROWSER_MAX_TEXT = 4096;
     private static final int LOGGED_REJECTS = 5;
     private static final long COUNTS_EVERY_MINUTES = 5;
+    private static final Pattern IPV6 = Pattern.compile("[0-9a-fA-F.]*:[0-9a-fA-F:.]*");
     private static final JsonPrimitive VERSION = new JsonPrimitive(Protocol.VERSION);
     private static final String CSP = "default-src 'self'; style-src 'self' https://fonts.googleapis.com; "
             + "font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; "
@@ -365,7 +367,8 @@ public final class RelayServer {
                                            BiConsumer<L, JsonObject> onText, BiConsumer<L, ByteBuffer> onBinary) {
         ws.onConnect(ctx -> {
             // Per endpoint, so a flood of pages cannot keep the game servers out.
-            String address = limits.addressHeader() == null ? null : address(ctx.header(limits.addressHeader()));
+            String address = limits.addressHeader() == null ? null
+                    : address(ctx.session.getUpgradeRequest().getHeaders(limits.addressHeader()));
             if (links.size() >= limits.connections()
                     || address != null && links.values().stream().filter(other -> address.equals(other.address)).count() >= limits.perAddress()) {
                 closeAndDrop(ctx, CLOSE_FULL);
@@ -413,15 +416,19 @@ public final class RelayServer {
     }
 
     /**
-     * The address in a proxy's header, or null if there is none. Of a list, the last entry: that one was added by our own proxy, while the ones before it can be made up. For IPv6 the first half, because one connection usually comes with a whole /64 to pick from.
+     * The address in a proxy's header, or null if there is none. Always the last entry of the last line: that one was added by our own proxy, while everything before it can be made up. For IPv6 the first half, because one connection usually comes with a whole /64 to pick from.
      */
-    static String address(String header) {
-        if (header == null) return null;
-        String last = header.substring(header.lastIndexOf(',') + 1).strip();
+    static String address(List<String> lines) {
+        if (lines == null || lines.isEmpty()) return null;
+        String line = lines.getLast();
+        String last = line.substring(line.lastIndexOf(',') + 1).strip();
+        // Some proxies add the port, which is another one for every connection.
+        if (last.startsWith("[") && last.indexOf(']') > 0) last = last.substring(1, last.indexOf(']'));
+        else if (last.indexOf(':') > 0 && last.indexOf(':') == last.lastIndexOf(':')) last = last.substring(0, last.indexOf(':'));
         if (last.isEmpty()) return null;
-        if (last.indexOf(':') < 0) return last;
+        // Only what looks like an IPv6 address is parsed, so a name is never looked up.
+        if (!IPV6.matcher(last).matches()) return last;
         try {
-            // Text with a colon is only ever read as an address, never looked up.
             byte[] bytes = InetAddress.getByName(last).getAddress();
             return HexFormat.of().formatHex(bytes, 0, Math.min(bytes.length, 8));
         } catch (UnknownHostException e) {

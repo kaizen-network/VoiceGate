@@ -16,7 +16,7 @@
     --bg: color-mix(in oklab, var(--accent) 7%, var(--base-bg));
     --surface: color-mix(in oklab, var(--accent) 6%, var(--base-surface));
     --tint: color-mix(in oklab, var(--accent) 20%, var(--bg));
-    --accent-ink: color-mix(in oklab, var(--accent) 65%, #ffffff);
+    --accent-ink: color-mix(in oklab, var(--accent) 45%, #ffffff);
     --ring1: color-mix(in oklab, var(--accent) 28%, transparent);
     --ring2: color-mix(in oklab, var(--accent) 12%, transparent);
   }

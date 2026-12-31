@@ -6,7 +6,7 @@
 2. Add a `## <version> (<date>)` section at the top of `CHANGELOG.md`. Modrinth, Hangar, and the GitHub release use it as the release notes.
 3. Run the unit tests and the [end-to-end run](testing.md#end-to-end-run), with and without `--page`.
 4. Run the end-to-end run once more with `--plugin <jar of the last release>`. Owners do not always update the relay and the plugin at the same moment.
-5. Commit and push, and wait for the GitHub Actions run on that commit to pass.
+5. Merge into `main` and push, and wait for the GitHub Actions run on that commit to pass. The store pages and the quick start load files from `main`.
 6. Publish a GitHub release tagged `v<version>`. Attach `VoiceGate-Paper-<version>.jar` and `VoiceGate-Relay-<version>.zip` from that run. Do not rebuild them separately.
 
 Publishing the release starts three workflows:

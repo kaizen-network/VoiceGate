@@ -28,9 +28,11 @@
   --surface: color-mix(in oklab, var(--accent) 3%, var(--base-surface));
   --line: color-mix(in oklab, var(--accent) 12%, var(--base-line));
   --line-strong: color-mix(in oklab, var(--ink) 28%, var(--bg));
+  /* Edges of text fields: at least 3:1 on the page. */
+  --line-field: color-mix(in oklab, var(--ink) 50%, var(--bg));
   --tint: color-mix(in oklab, var(--accent) 14%, var(--bg));
   /* Accent as text and thin lines: dark enough to read on the page, also for a yellow accent. */
-  --accent-ink: color-mix(in oklab, var(--accent) 58%, #000000);
+  --accent-ink: color-mix(in oklab, var(--accent) 55%, #000000);
   --ring1: color-mix(in oklab, var(--accent) 22%, transparent);
   --ring2: color-mix(in oklab, var(--accent) 9%, transparent);
 }
@@ -41,6 +43,7 @@
     --surface: var(--base-surface);
     --line: var(--base-line);
     --line-strong: var(--muted);
+    --line-field: var(--muted);
     --tint: var(--base-line);
     --accent-ink: var(--ink);
     --ring1: transparent;
@@ -110,7 +113,7 @@ button:disabled { cursor: progress; }
   font: 700 1.0625rem/1.2 var(--font-display);
   letter-spacing: -0.01em;
 }
-.brand[href]:hover .brand-name { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .brand[href]:hover .brand-name { text-decoration: underline; text-underline-offset: 3px; } }
 .brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mark { flex: none; width: 30px; height: 30px; fill: var(--accent); }
 .mark-wave { fill: none; stroke: var(--on-accent); stroke-width: 2.2; stroke-linecap: round; }
@@ -134,7 +137,7 @@ button:disabled { cursor: progress; }
   text-overflow: ellipsis;
   cursor: pointer;
 }
-.lang:hover { border-color: var(--line-strong); }
+@media (hover: hover) { .lang:hover { border-color: var(--line-strong); } }
 .lang option { background: var(--surface); color: var(--ink); }
 
 /* Page */
@@ -209,7 +212,7 @@ h2 {
   color: var(--on-accent);
   font-weight: 700;
 }
-.button:hover { background: color-mix(in oklab, var(--accent) 88%, var(--ink)); }
+@media (hover: hover) { .button:hover { background: color-mix(in oklab, var(--accent) 88%, var(--ink)); } }
 .button-small { padding: 0 1rem; font-size: 0.9375rem; }
 
 .join, #group-leave {
@@ -217,7 +220,7 @@ h2 {
   color: var(--ink);
   box-shadow: inset 0 0 0 1.5px var(--line-strong);
 }
-.join:hover, #group-leave:hover { background: var(--tint); }
+@media (hover: hover) { .join:hover, #group-leave:hover { background: var(--tint); } }
 
 .center > .button, .center > .pip-open { margin-top: 1.5rem; }
 
@@ -229,7 +232,7 @@ h2 {
   flex: none;
   width: var(--size);
   height: var(--size);
-  margin: 2.5rem 0 2rem;
+  margin: 3.25rem 0 2.75rem;
   border: 0;
   border-radius: 50%;
   background: var(--accent);
@@ -322,7 +325,8 @@ h2 {
   font: 800 1rem/1 var(--font-display);
 }
 .steps li.done::before { content: "\2713"; }
-#code-pip-step { align-items: start; }
+#code-pip-step:not(.done) { align-items: start; }
+#code-pip-step:not(.done)::before { margin-top: 6px; }
 #code-pip-step .hint { margin: 0.5rem 0 0; text-align: left; }
 
 kbd {
@@ -428,9 +432,9 @@ kbd {
   font-weight: 600;
   font-size: 0.9375rem;
 }
-.toggle:hover { background: var(--tint); }
+@media (hover: hover) { .toggle:hover { background: var(--tint); } }
 .toggle.prominent { background: var(--accent); color: var(--on-accent); box-shadow: none; }
-.toggle.prominent:hover { background: color-mix(in oklab, var(--accent) 88%, var(--ink)); }
+@media (hover: hover) { .toggle.prominent:hover { background: color-mix(in oklab, var(--accent) 88%, var(--ink)); } }
 .center > .pip-open + .hint { margin-top: 0.5rem; }
 .toggle[aria-pressed="true"] { background: var(--danger-bg); color: var(--danger); box-shadow: inset 0 0 0 1.5px var(--danger); }
 
@@ -478,7 +482,7 @@ input, select {
   width: 100%;
   min-height: 44px;
   padding: 0 0.8rem;
-  border: 1.5px solid var(--line-strong);
+  border: 1.5px solid var(--line-field);
   border-radius: 12px;
   background: var(--bg);
   color: var(--ink);
@@ -532,7 +536,7 @@ output { color: var(--muted); font-size: 0.875rem; font-variant-numeric: tabular
   font-size: 0.9375rem;
   cursor: pointer;
 }
-.segmented label:hover { background: var(--tint); }
+@media (hover: hover) { .segmented label:hover { background: var(--tint); } }
 .segmented input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; opacity: 0; }
 .segmented label:has(input:checked) { background: var(--accent); color: var(--on-accent); }
 .segmented label:has(input:focus-visible) { outline: 3px solid var(--accent-ink); outline-offset: 2px; }

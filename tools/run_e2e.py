@@ -799,6 +799,22 @@ def page_states(pw, browser, p, shots):
           page.evaluate("document.documentElement.lang"))
     page.context.close()
 
+    page = browser.new_context(locale="id-ID").new_page()
+    failed = []
+
+    def flaky(route):
+        """A relay that is just restarting: the first request for each file fails."""
+        if route.request.url in failed:
+            return route.continue_()
+        failed.append(route.request.url)
+        route.fulfill(status=502)
+    page.route("**/brand.json", flaky)
+    page.route("**/lang/en.json", flaky)
+    page.goto(f"http://127.0.0.1:{RELAY_PORT}/")
+    check(p + "a page opened while the relay restarts starts by itself, with its settings and languages",
+          until(page, "!document.getElementById('main').hidden && document.documentElement.lang === 'id'", 8) and len(failed) == 2, failed)
+    page.context.close()
+
     background = "getComputedStyle(document.body).backgroundColor"
     seen = {}
     for theme in ("auto", "light", "dark"):

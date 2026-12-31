@@ -12,12 +12,13 @@ VoiceGate lets players join Simple Voice Chat from a web browser, without instal
 
 ## Features
 
-- Proximity voice with direction and distance, whispering, and groups with or without a password.
+- Proximity voice with direction and distance. Whispers are heard, but players on the page cannot whisper themselves.
+- Groups: join, leave, and create them. A group with a password can be joined on the page only if it was created on the page.
 - Linking with a 6-digit code. Bedrock players get a form for it, and Java 1.21.6 and newer gets a dialog box. The same browser comes back without a code for 7 days.
 - Mute, deafen, automatic or push-to-talk, a choice of microphone and speaker, and a volume slider for each player.
 - A floating window on Android that keeps voice running while Minecraft is in front.
 - One relay for the whole network. Voice follows a player from server to server.
-- Vanished players and spectators are not heard or named on the page.
+- Vanished players and spectators nearby are not heard or named on the page.
 - A page you can make your own: name, colors, logo, tab icon, texts, languages, and CSS. See [customizing the page](customization.md).
 
 ![The voice page on a computer, with the mute button, the players nearby with a volume slider each, and the list of groups](images/live-desktop.png)

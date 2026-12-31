@@ -13,7 +13,7 @@ order: 3
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `relay-url` | `wss://voice.example.com/backend` | The relay's address for game servers: your page's address with `wss://` and `/backend`. |
-| `server-name` | empty | This server's name, as the proxy knows it. Every server needs its own. VoiceGate does not connect while it is empty. |
+| `server-name` | empty | A name for this server, for example `survival`. Every server needs its own. Players see it on the page. VoiceGate does not connect while it is empty. |
 | `secret` | empty | The same value as `BACKEND_SECRET` on the relay. |
 | `command` | `voice` | The player command: lowercase letters, digits, `_`, or `-`. Set `VOICE_COMMAND` on the relay to the same name. |
 | `aliases` | `[vc]` | Other names for the command. |
@@ -22,7 +22,7 @@ order: 3
 
 ### Messages
 
-Players get the messages in their game language. To add one, copy the `en` block and name it after the language, for example `es`, or `pt_br` for one country. A text you leave out is shown in English.
+Players get the messages in their game language. To add one, copy the `en` block and name it after the language, for example `es`, or `pt_br` for one country. A text you leave out is shown in English. Put Norwegian in quotes (`"no"`), because YAML reads a bare `no` as false.
 
 `{command}` becomes the command's name. In `prompt`, `{url}` becomes `page-url`.
 
@@ -61,7 +61,7 @@ See [customizing the page](customization.md) for examples, and for texts, langua
 | --- | --- | --- |
 | `CLIENT_IP_HEADER` | none | The header in which your web server passes on the player's address: `X-Forwarded-For`, or `CF-Connecting-IP` behind Cloudflare. It turns on the limit below. |
 | `MAX_PER_ADDRESS` | `60` | Pages, and separately game servers, that one address may have connected at once. Players on the same mobile network can share an address, so do not set it too low. |
-| `PORT` | `8080` | HTTP port. |
-| `DATA_DIR` | `data` in the relay's folder | Folder for `revoked.txt` and your page files. Keep it on a volume. |
+| `PORT` | `8080` | HTTP port. Do not change it with Docker Compose, because Caddy expects 8080. |
+| `DATA_DIR` | `data` in the relay's folder | Folder for `revoked.txt` and your `page` folder. Keep it on a volume. |
 | `WEB_ROOT` | `web` in the relay's folder | Folder with the page. |
-| `JAVA_OPTS` | `-Xmx384m` in the Docker image | Java options. The default is meant for a few hundred pages at once; the relay takes up to 2000. |
+| `JAVA_OPTS` | `-Xmx384m` in the Docker image | Java options. Your value replaces the default. For more than a few hundred pages at once, raise `-Xmx` and also the container's memory limit (`mem_limit` in `compose.yaml`, or `--memory`). The relay takes up to 2000 pages. |

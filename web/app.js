@@ -91,7 +91,8 @@ async function setLang(code) {
 
 async function getJson(url) {
     try {
-        const res = await fetch(url, {cache: 'no-cache'});
+        // Older browsers have no timeout for this and wait as long as the browser itself does.
+        const res = await fetch(url, {cache: 'no-cache', signal: AbortSignal.timeout?.(8000)});
         return res.ok ? await res.json() : null;
     } catch {
         return null;
@@ -538,21 +539,23 @@ function render() {
     }
     renderCode();
     // On a phone the window is what keeps the page alive behind the game, and it can be missing: the start tap may not have opened it, or the player closed it.
-    const pipNeeded = Boolean(isPhone && caps.pip && !document.pictureInPictureElement);
+    const pipOpen = Boolean(document.pictureInPictureElement);
+    const pipNeeded = Boolean(isPhone && caps.pip && !pipOpen);
     for (const button of document.querySelectorAll('.pip-open')) {
-        button.hidden = !caps.pip;
+        button.hidden = !caps.pip || pipOpen;
         button.classList.toggle('prominent', pipNeeded);
     }
     for (const hint of document.querySelectorAll('.pip-hint')) hint.hidden = !pipNeeded;
     // On a phone it is the first step, since the code is out of sight once the game is in front; elsewhere it is an extra below the steps.
     $('code-pip-step').hidden = !(isPhone && caps.pip);
     $('code-pip-step').classList.toggle('done', !pipNeeded);
+    $('code-pip-done').hidden = !pipOpen;
     if (isPhone) $('code-pip').hidden = true;
 
     $('live-as').hidden = !st.name;
     $('live-as').textContent = st.name ? t('liveAs', {name: st.name}) : '';
     $('live-server').textContent = st.server ?? '';
-    setText($('live-title'), t(st.deafened ? 'liveDeafened' : st.muted ? 'liveMuted' : 'liveTitle'));
+    setText($('live-title'), t(st.deafened ? 'liveDeafened' : st.muted ? 'liveMuted' : ui.state.noMic ? 'liveNoMic' : 'liveTitle'));
     setText($('mute-label'), t(st.muted ? 'muted' : 'mute'));
     setText($('deafen-label'), t(st.deafened ? 'deafened' : 'deafen'));
     $('mute').setAttribute('aria-pressed', String(st.muted));
@@ -832,25 +835,27 @@ $('lang').addEventListener('change', () => {
 });
 setInterval(() => { if (st.screen === 'code') renderCode(); }, 1000);
 
-/** Without texts there is nothing to show, so a failed load is tried until it works. */
-async function english() {
+/** For what the page cannot start without: tried until it works, for example while the relay restarts. */
+async function needJson(url) {
     for (;;) {
-        const texts = await getJson('/lang/en.json');
-        if (texts) return texts;
+        const json = await getJson(url);
+        if (json) return json;
         await new Promise((done) => { setTimeout(done, 2000); });
     }
 }
 
 async function boot() {
-    const [texts, brand, support] = await Promise.all([english(), getJson('/brand.json'), audio.supported()]);
+    const [texts, brand, support] = await Promise.all([needJson('/lang/en.json'), needJson('/brand.json'), audio.supported()]);
     strings.en = texts;
     caps = support;
-    applyBrand(brand ?? {});
+    applyBrand(brand);
     $('lang').replaceChildren(...languages.map((l) => new Option(l.name, l.code)));
     $('lang').hidden = languages.length < 2;
-    const lang = pickLang(brand?.language);
+    const lang = pickLang(brand.language);
     $('lang').value = lang;
     await setLang(lang);
+    // Also when the player already chose another language, which is still loading.
+    render();
     $('main').hidden = false;
     if (!caps.opus || !isSecureContext) show('unsupported');
 }

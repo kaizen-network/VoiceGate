@@ -8,18 +8,19 @@ Let players join [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-ch
 
 ## Features
 
-- Proximity voice with direction and distance, whispering, and groups with or without a password.
+- Proximity voice with direction and distance. Whispers are heard, but players on the page cannot whisper themselves.
+- Groups: join, leave, and create them. A group with a password can be joined on the page only if it was created on the page.
 - Players link their browser with a 6-digit code: `/voice <code>`, a dialog box on Java 1.21.6 and newer, or a form on Bedrock. The same browser comes back without a code for 7 days.
 - Mute, deafen, automatic or push-to-talk, and a volume slider for each player.
 - A floating window on Android that keeps voice running while Minecraft is in front.
 - One relay for the whole network. Voice follows a player from server to server.
 - Your own name, colors, logo, texts, languages, and CSS on the page. English and Indonesian are included.
-- Vanished players and spectators are not heard or named.
+- Vanished players and spectators nearby are not heard or named.
 - Audio goes through your own relay, and is never stored or decoded on the way.
 
 ## Requirements
 
-- Paper or Purpur 1.21.11 or newer, on Java 21 or newer. Folia is not supported.
+- Paper or Purpur 1.21.11 or newer, on Java 21 or newer (Minecraft 26.1 and newer need Java 25). Folia is not supported.
 - Simple Voice Chat 2.6.11 or newer on the same server.
 - For the relay: a domain, and a Linux server with Docker, or any machine with Java 21 or newer.
 - For players: Chrome, Edge, or another Chromium browser on Android or a computer. iPhone and iPad are not supported.

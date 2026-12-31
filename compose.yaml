@@ -5,8 +5,8 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      # Caddy puts the player's address here, so one address cannot take every place.
-      CLIENT_IP_HEADER: X-Forwarded-For
+      # Where Caddy puts the player's address, so one address cannot take every place. Behind Cloudflare, set CF-Connecting-IP in .env.
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-X-Forwarded-For}
     volumes:
       - relay-data:/app/data
       # Your own texts, languages, icon, logo and CSS. See docs/customization.md.

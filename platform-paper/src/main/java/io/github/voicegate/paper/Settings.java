@@ -60,7 +60,7 @@ record Settings(URI relayUrl, String serverName, String secret, String command, 
     /** Why the plugin cannot connect, or null if it can. Never contains the secret. */
     String problem() {
         if (relayUrl == null) return "relay-url in config.yml must be a ws:// or wss:// address";
-        if (serverName.isEmpty()) return "server-name in config.yml is empty; set it to this server's name on the proxy";
+        if (serverName.isEmpty()) return "server-name in config.yml is empty; give this server a name of its own";
         if (secret.length() < MIN_SECRET) return "secret in config.yml must be at least " + MIN_SECRET + " characters, the same as on the relay";
         return null;
     }

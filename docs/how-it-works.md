@@ -16,7 +16,7 @@ The browser and every game server connect to the relay. Game servers connect out
 2. The player types `/voice <code>` in the game. The plugin sends the code to the relay, together with who typed it.
 3. The relay links that page to that player and gives the page a signed token, valid for 7 days. With the token, the same browser starts without a code.
 
-A player has one linked page at a time. Opening the page in a second tab or on another device moves voice there.
+A player has one linked page at a time. Opening the page in a second tab moves voice there. Linking another browser or device also moves voice there, and the first one then needs a new code.
 
 ## Audio
 

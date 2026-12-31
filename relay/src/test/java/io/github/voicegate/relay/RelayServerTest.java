@@ -418,6 +418,8 @@ class RelayServerTest {
         connectFrom("198.51.100.7", "/ws");
         // The proxy adds the last entry; what the client wrote before it does not count.
         assertEquals(1013, connectFrom("192.0.2.99, 198.51.100.7", "/ws").closeCode());
+        assertEquals(1013, open(http.newWebSocketBuilder().header("X-Forwarded-For", "192.0.2.99").header("X-Forwarded-For", "198.51.100.7"),
+                "/ws", new Client(Long.MAX_VALUE)).closeCode());
 
         Client other = connectFrom("198.51.100.8", "/ws");
         other.send(BROWSER_HELLO);
@@ -437,11 +439,19 @@ class RelayServerTest {
     @Test
     void addressComesFromTheLastEntryAndCountsAnIpv6NetworkAsOne() {
         assertNull(RelayServer.address(null));
-        assertNull(RelayServer.address("  "));
-        assertEquals("198.51.100.7", RelayServer.address("203.0.113.1, 198.51.100.7"));
-        assertEquals(RelayServer.address("2001:db8:1:2::1"), RelayServer.address("2001:db8:1:2:ffff::9"));
-        assertNotEquals(RelayServer.address("2001:db8:1:2::1"), RelayServer.address("2001:db8:1:3::1"));
-        assertEquals("not:an:address", RelayServer.address("not:an:address"));
+        assertNull(address("  "));
+        assertEquals("198.51.100.7", address("203.0.113.1, 198.51.100.7"));
+        assertEquals("198.51.100.7", address("198.51.100.7:50123"));
+        assertEquals(address("2001:db8:1:2::1"), address("2001:db8:1:2:ffff::9"));
+        assertEquals(address("2001:db8:1:2::1"), address("[2001:db8:1:2::1]:50123"));
+        assertNotEquals(address("2001:db8:1:2::1"), address("2001:db8:1:3::1"));
+        assertEquals("not:an:address", address("not:an:address"));
+        // HAProxy adds a line of its own instead of extending the visitor's.
+        assertEquals("198.51.100.7", RelayServer.address(List.of("203.0.113.1", "198.51.100.7")));
+    }
+
+    private static String address(String line) {
+        return RelayServer.address(List.of(line));
     }
 
     @Test

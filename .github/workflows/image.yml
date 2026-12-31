@@ -40,8 +40,10 @@ jobs:
           version="${TAG#v}"
           grep -qx "version=$version" gradle.properties || { echo "gradle.properties does not say version=$version"; exit 1; }
           tags=(-t "$IMAGE:$version")
-          # A test version must not reach everyone who runs :1 or :latest.
-          if [[ $version != *-* ]]; then tags+=(-t "$IMAGE:${version%%.*}" -t "$IMAGE:latest"); fi
+          # :1 and :latest only move forward: not for a test version, and not when an older release is published again.
+          newest() { gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName -q '.[].tagName' | grep "^$1" | grep -v -- - | sort -V | tail -n 1; }
+          if [[ $TAG == "$(newest "v${version%%.*}\.")" ]]; then tags+=(-t "$IMAGE:${version%%.*}"); fi
+          if [[ $TAG == "$(newest v)" ]]; then tags+=(-t "$IMAGE:latest"); fi
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker buildx create --use
           docker buildx build --platform linux/amd64,linux/arm64 "${tags[@]}" \

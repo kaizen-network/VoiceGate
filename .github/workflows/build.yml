@@ -97,7 +97,8 @@ jobs:
         run: |
           sed -e 's/^VOICE_DOMAIN=.*/VOICE_DOMAIN=localhost/' \
               -e "s/^RELAY_SECRET=.*/RELAY_SECRET=$(openssl rand -hex 32)/" \
-              -e "s/^BACKEND_SECRET=.*/BACKEND_SECRET=$(openssl rand -hex 32)/" .env.example > .env
+              -e "s/^BACKEND_SECRET=.*/BACKEND_SECRET=$(openssl rand -hex 32)/" \
+              -e 's/^BRAND_NAME=.*/BRAND_NAME=Example Voice/' .env.example > .env
           mkdir -p page/lang
           echo '{"startTitle": "From the page folder"}' > page/lang/en.json
           docker compose up -d
