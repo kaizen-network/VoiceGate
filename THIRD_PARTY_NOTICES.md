@@ -4,7 +4,11 @@ VoiceGate is GPL-3.0-only. Bundled dependencies keep the licenses below.
 
 ## Plugin
 
-VoiceGate-Paper bundles nothing from other projects. Paper, Gson, Adventure, Simple Voice Chat, Floodgate, Cumulus and ViaVersion are supplied by the server at runtime and are not bundled. The project license is `META-INF/LICENSE` in the jar.
+| Bundled library | Version | License | Notes |
+| --- | --- | --- | --- |
+| bStats Metrics | 3.2.1 | MIT | Relocated to `io.github.voicegate.internal.bstats`, license in `META-INF/licenses/bStats.txt` |
+
+Paper, Gson, Adventure, Simple Voice Chat, Floodgate, Cumulus and ViaVersion are supplied by the server at runtime and are not bundled. The project license is `META-INF/LICENSE` in the jar.
 
 ## Relay
 
