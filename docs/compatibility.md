@@ -15,7 +15,7 @@ order: 7
 | Firefox on a computer | May work, not tested. There is no floating window. |
 | Safari, and every browser on iPhone and iPad | Not supported |
 
-The page needs HTTPS. On a phone, use earphones: without them the microphone can pick up the speaker.
+The page needs HTTPS.
 
 ## Tested servers
 

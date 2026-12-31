@@ -26,7 +26,7 @@ order: 9
 | "This page needs a secure connection" | The page was opened with `http://`. Use the `https://` address. |
 | The microphone is blocked | Allow it for the page in the browser's site settings, then press Try again. |
 | Others stop hearing a phone player when Minecraft opens | The floating window is closed. Open it before switching to Minecraft. |
-| The player hears themselves | Another player's microphone picks up their speaker. Earphones fix it. |
+| The player hears themselves | Another player's microphone picks up their speaker. |
 | Nobody is heard, but voice is on | Stand closer, and check that `voicechat.listen` is not denied. On the page, look at Deafen and the volumes. |
 | The page says voice moved somewhere else | The page is open in another tab or on another device. "Use it here" takes voice back. If another device was linked, it shows a new code first. |
 | The page keeps saying "Connection lost. Reconnecting…" | Your web server does not pass WebSockets on `/ws`, or too many pages come from one address (`MAX_PER_ADDRESS`). |
