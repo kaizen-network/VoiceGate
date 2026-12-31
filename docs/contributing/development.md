@@ -37,5 +37,6 @@ To change a dependency:
 
 1. Change its version in the module's `build.gradle.kts`.
 2. Run `./gradlew :relay:dependencies :platform-paper:dependencies :core:dependencies --write-locks`. The plugin's tests use the relay, so a relay change also changes the plugin's lock file.
-3. Run `./gradlew --write-verification-metadata sha256 build`, and compare the new checksums with the ones the library's author or repository publishes.
-4. Update `THIRD_PARTY_NOTICES.md` if the library is bundled.
+3. Delete `gradle/verification-metadata.xml` and run `./gradlew --write-verification-metadata sha256 build` with `GRADLE_USER_HOME` set to a new, empty folder. With a filled cache, Gradle leaves out files that a clean machine needs, and it cannot extend a list that has dated snapshot builds in it.
+4. Check in the diff that only the entries you expect changed, and compare new checksums with the ones the library's author or repository publishes.
+5. Update `THIRD_PARTY_NOTICES.md` if the library is bundled.
