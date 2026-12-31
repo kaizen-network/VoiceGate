@@ -22,6 +22,7 @@ repositories {
 
 dependencies {
     implementation(project(":core"))
+    implementation("org.bstats:bstats-bukkit:3.2.1")
     // Gson comes with Paper, so it is not shaded.
     compileOnly(paperApi)
     compileOnly("de.maxhenkel.voicechat:voicechat-api:2.6.0")
@@ -41,6 +42,12 @@ tasks.jar {
 tasks.shadowJar {
     archiveBaseName.set("VoiceGate-Paper")
     archiveClassifier.set("")
+    relocate("org.bstats", "io.github.voicegate.internal.bstats")
+}
+
+tasks.test {
+    dependsOn(tasks.shadowJar)
+    systemProperty("voicegate.artifact", tasks.shadowJar.get().archiveFile.get().asFile.absolutePath)
 }
 
 tasks.assemble { dependsOn(tasks.shadowJar) }

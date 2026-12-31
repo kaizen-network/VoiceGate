@@ -33,6 +33,16 @@ class SettingsTest {
         assertEquals("expired", SETTINGS.message(Locale.of("id", "ID"), "expired"));
     }
 
+    @Test void anyLanguageCanBeAddedAndTheCountryWins() throws Exception {
+        YamlConfiguration config = new YamlConfiguration();
+        config.loadFromString("messages:\n  en: {wrong: Wrong., limited: Wait.}\n  pt: {wrong: Errado.}\n  pt-BR: {wrong: Codigo errado.}\n");
+        Settings settings = Settings.load(config);
+        assertEquals("Codigo errado.", settings.message(Locale.of("pt", "BR"), "wrong"));
+        assertEquals("Errado.", settings.message(Locale.of("pt", "PT"), "wrong"));
+        assertEquals("Wait.", settings.message(Locale.of("pt", "BR"), "limited"));
+        assertEquals("Wrong.", settings.message(Locale.of("de", "DE"), "wrong"));
+    }
+
     @Test void missingKeyInServerConfigUsesBundledDefault() throws Exception {
         YamlConfiguration bundled = YamlConfiguration.loadConfiguration(
                 new InputStreamReader(SettingsTest.class.getResourceAsStream("/config.yml"), StandardCharsets.UTF_8));

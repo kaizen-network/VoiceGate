@@ -41,7 +41,7 @@ record Settings(URI relayUrl, String serverName, String secret, String command, 
             String full = "messages." + path;
             // Both fall back to the bundled default when the server's file lacks the path; the server's own text wins.
             if (dot > 0 && config.isString(full)) {
-                messages.computeIfAbsent(path.substring(0, dot), lang -> new HashMap<>()).put(path.substring(dot + 1), config.getString(full));
+                messages.computeIfAbsent(path.substring(0, dot).toLowerCase(Locale.ROOT).replace('-', '_'), lang -> new HashMap<>()).put(path.substring(dot + 1), config.getString(full));
             }
         }
         messages.replaceAll((lang, texts) -> Map.copyOf(texts));
@@ -65,11 +65,13 @@ record Settings(URI relayUrl, String serverName, String secret, String command, 
         return null;
     }
 
-    /** The player message in Indonesian for an Indonesian client, else English; English if the text is missing, then the key itself. */
+    /** The player message in the client's language with its country ({@code pt_br}), else the language alone, else English, then the key itself. */
     String message(Locale locale, String key) {
-        String text = locale.getLanguage().equals("id") ? messages.getOrDefault("id", Map.of()).get(key) : null;
-        if (text == null) text = messages.getOrDefault("en", Map.of()).get(key);
-        return text == null ? key : text;
+        for (String lang : List.of(locale.toString().toLowerCase(Locale.ROOT), locale.getLanguage(), "en")) {
+            String text = messages.getOrDefault(lang, Map.of()).get(key);
+            if (text != null) return text;
+        }
+        return key;
     }
 
     @Override public String toString() {

@@ -17,7 +17,8 @@ aliases:
 # The web page players open to get a code. Shown when they run the command.
 page-url: "https://voice.example.com"
 
-# Player messages in English (en) and Indonesian (id). Players whose game language is Indonesian get id, everyone else en.
+# Player messages by game language. English (en) and Indonesian (id) are included; add any other by its code, for example es or pt_br.
+# A player whose language, or a single text in it, is not here gets English.
 # {command} becomes the command name, and in prompt {url} becomes page-url.
 messages:
   en:

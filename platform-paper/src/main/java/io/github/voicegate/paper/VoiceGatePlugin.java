@@ -15,6 +15,7 @@ import de.maxhenkel.voicechat.api.events.RemoveGroupEvent;
 import de.maxhenkel.voicechat.api.events.VoicechatServerStartedEvent;
 import io.github.voicegate.core.Clock;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import org.bstats.bukkit.Metrics;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -38,6 +39,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Connects this server to the voice relay so players can use Simple Voice Chat from a browser. */
 public final class VoiceGatePlugin extends JavaPlugin implements Listener {
+    /** The plugin's number on bstats.org, or 0 while it has none; then nothing is sent. */
+    private static final int BSTATS_ID = 0;
 
     private Settings settings;
     private RelayRouter router;
@@ -64,6 +67,12 @@ public final class VoiceGatePlugin extends JavaPlugin implements Listener {
         VoiceCommand command = new VoiceCommand(this, this::onMainThread);
         router.on("linkResult", command::onLinkResult);
         router.on("unlinked", command::onUnlinked);
+        try {
+            if (BSTATS_ID > 0) new Metrics(this, BSTATS_ID);
+        } catch (RuntimeException | LinkageError e) {
+            // Paper disables a plugin whose onEnable throws, which would turn web voice off.
+            getLogger().warning("Could not start bStats: " + e);
+        }
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
                 event -> event.registrar().register(settings.command(), "Join voice chat from a browser", settings.aliases(), command));
 
