@@ -1,0 +1,16 @@
+{
+  "project": "VoiceGate",
+  "files": [
+    {
+      "pattern": "VoiceGate-Paper-{version}.jar",
+      "platform": "PAPER",
+      "min_version": "1.21.11",
+      "max_version": "26.3",
+      "dependencies": [
+        { "name": "Simple Voice Chat", "url": "https://modrinth.com/plugin/simple-voice-chat", "required": true },
+        { "name": "Floodgate", "url": "https://modrinth.com/plugin/floodgate", "required": false },
+        { "name": "ViaVersion", "url": "https://modrinth.com/plugin/viaversion", "required": false }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+name: Publish the relay image
+
+# Builds the relay image of a published GitHub release and pushes it to ghcr.io. Run it by hand with a tag to publish an existing release again.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, for example v1.0.0
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the relay image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      IMAGE: ghcr.io/kaizen-network/voicegate-relay
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Check out the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Build and push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${TAG#v}"
+          grep -qx "version=$version" gradle.properties || { echo "gradle.properties does not say version=$version"; exit 1; }
+          tags=(-t "$IMAGE:$version")
+          # A test version must not reach everyone who runs :1 or :latest.
+          if [[ $version != *-* ]]; then tags+=(-t "$IMAGE:${version%%.*}" -t "$IMAGE:latest"); fi
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          docker buildx build --platform linux/amd64,linux/arm64 "${tags[@]}" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$version" \
+            --label "org.opencontainers.image.licenses=GPL-3.0-only" \
+            --push .

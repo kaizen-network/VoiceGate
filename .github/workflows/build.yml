@@ -1,0 +1,113 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+          cache-dependency-path: |
+            **/*.gradle.kts
+            **/gradle.lockfile
+            gradle/verification-metadata.xml
+            gradle/wrapper/gradle-wrapper.properties
+
+      - name: Check the scripts and the page compile
+        run: |
+          python3 -m py_compile tools/run_e2e.py
+          node --check tools/bot.cjs
+          node --check tools/browser_standin.cjs
+          for file in web/*.js; do node --input-type=module --check < "$file"; done
+
+      - name: Check every language file is valid
+        run: for file in web/lang/*.json; do python3 -m json.tool "$file" > /dev/null; done
+
+      - name: Check docs
+        run: python3 tools/check_docs.py
+
+      - name: Test Python tools
+        run: python3 -m unittest discover -s tools -p 'test_*.py'
+
+      - name: Build and test
+        run: bash ./gradlew --no-daemon build
+
+      - name: Save the plugin and the relay
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: VoiceGate-${{ github.sha }}
+          path: |
+            platform-paper/build/libs/VoiceGate-Paper-*.jar
+            relay/build/distributions/VoiceGate-Relay-*.zip
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Save test and build reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: build-reports-${{ github.sha }}
+          path: |
+            */build/test-results/*/TEST-*.xml
+            */build/reports/tests/
+            build/reports/dependency-verification/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  quick-start:
+    name: Quick start with Docker Compose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Under the name compose.yaml uses, so this image is started and not the published one.
+      - name: Build the relay image
+        run: docker build -t ghcr.io/kaizen-network/voicegate-relay:1 .
+
+      - name: Follow the quick start on localhost
+        run: |
+          sed -e 's/^VOICE_DOMAIN=.*/VOICE_DOMAIN=localhost/' \
+              -e "s/^RELAY_SECRET=.*/RELAY_SECRET=$(openssl rand -hex 32)/" \
+              -e "s/^BACKEND_SECRET=.*/BACKEND_SECRET=$(openssl rand -hex 32)/" .env.example > .env
+          mkdir -p page/lang
+          echo '{"startTitle": "From the page folder"}' > page/lang/en.json
+          docker compose up -d
+          for _ in $(seq 60); do curl -fsSk https://localhost/brand.json > brand.json && break; sleep 1; done
+          grep -q '"name":"Example Voice"' brand.json
+          curl -fsSk https://localhost/ | grep -q 'id="screen-start"'
+          curl -fsSk https://localhost/lang/en.json | grep -q 'From the page folder'
+          docker compose exec -T relay sh -c 'touch /app/data/writable'
+          test "$(docker inspect -f '{{.State.Restarting}}' "$(docker compose ps -q relay)")" = false
+
+      - name: Show the logs
+        if: ${{ !cancelled() }}
+        run: docker compose logs

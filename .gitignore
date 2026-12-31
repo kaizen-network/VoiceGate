@@ -6,3 +6,5 @@ out/
 .run/
 node_modules/
 .env
+__pycache__/
+page/

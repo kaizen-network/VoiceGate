@@ -1,0 +1,29 @@
+# The VoiceGate relay with automatic HTTPS. Settings are in .env (copy .env.example). Start with: docker compose up -d
+services:
+  relay:
+    image: ghcr.io/kaizen-network/voicegate-relay:1
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Caddy puts the player's address here, so one address cannot take every place.
+      CLIENT_IP_HEADER: X-Forwarded-For
+    volumes:
+      - relay-data:/app/data
+      # Your own texts, languages, icon, logo and CSS. See docs/customization.md.
+      - ./page:/app/data/page:ro
+    mem_limit: 640m
+
+  # Gets and renews the HTTPS certificate by itself. Browsers only allow the microphone over HTTPS.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${VOICE_DOMAIN:?Set VOICE_DOMAIN in .env} --to relay:8080
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+
+volumes:
+  relay-data:
+  caddy-data:
