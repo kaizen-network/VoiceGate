@@ -801,6 +801,19 @@ def page_states(pw, browser, p, shots):
           page.evaluate("document.documentElement.lang"))
     page.context.close()
 
+    logo = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='30' height='30'/>"
+    page = browser.new_context(viewport={"width": 360, "height": 740}, locale="id-ID").new_page()
+    page.route("**/custom/logo.svg", lambda route: route.fulfill(body=logo.split(",", 1)[1], content_type="image/svg+xml"))
+    page.route("**/brand.json", lambda route: route.fulfill(json={"name": "Example Network", "logoUrl": "/custom/logo.svg", **langs}))
+    page.goto(f"http://127.0.0.1:{RELAY_PORT}/")
+    until(page, "!document.getElementById('main').hidden", 5)
+    check(p + "the owner's logo replaces the page's own, and the name fits beside it on a small phone", until(
+        page, "document.getElementById('logo').getBoundingClientRect().width > 0", 3)
+        and page.evaluate("getComputedStyle(document.getElementById('mark')).display === 'none'"
+                          " && document.getElementById('brand-name').scrollWidth <= document.getElementById('brand-name').clientWidth"),
+        page.evaluate("[document.getElementById('brand-name').scrollWidth, document.getElementById('brand-name').clientWidth]"))
+    page.context.close()
+
     page = browser.new_context(locale="id-ID").new_page()
     failed = []
 

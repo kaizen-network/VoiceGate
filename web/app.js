@@ -702,7 +702,8 @@ function applyBrand(brand) {
     if (typeof brand.logoUrl === 'string' && /^(https:\/\/|\/custom\/)/.test(brand.logoUrl)) {
         $('logo').src = brand.logoUrl;
         $('logo').hidden = false;
-        $('mark').hidden = true;
+        // An SVG element has no hidden property, only the attribute.
+        $('mark').toggleAttribute('hidden', true);
     }
     if (typeof brand.homeUrl === 'string' && /^https?:\/\//.test(brand.homeUrl)) {
         // A new tab, so following the link does not end the call.

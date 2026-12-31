@@ -138,6 +138,8 @@ button:disabled { cursor: progress; }
   cursor: pointer;
 }
 @media (hover: hover) { .lang:hover { border-color: var(--line-strong); } }
+/* A long language name gives way to the owner's name. */
+@media (max-width: 26rem) { .lang { max-width: 7.5rem; } }
 .lang option { background: var(--surface); color: var(--ink); }
 
 /* Page */
