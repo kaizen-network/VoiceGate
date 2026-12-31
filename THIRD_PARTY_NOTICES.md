@@ -46,4 +46,6 @@ Development and test dependencies are listed in the Gradle lock files.
 
 When `BRAND_FONT_DISPLAY` or `BRAND_FONT_BODY` names a font other than the two above, the page loads it from Google Fonts (`fonts.googleapis.com` and `fonts.gstatic.com`), so the player's browser contacts Google. When `BRAND_LOGO_URL` is set, the browser loads the logo from that address.
 
+The plugin sends anonymous usage statistics to bStats, which can be turned off. See `docs/security-and-privacy.md`.
+
 Nothing else is sent anywhere. Audio goes only between the browser, the relay and the game server, and is not stored.

@@ -19,11 +19,28 @@ If your server has a privacy policy, mention that voice passes through the relay
 
 ## What is sent to others
 
-Nothing by default. Only these settings make the player's browser contact another site:
+The plugin sends anonymous usage statistics to [bStats](#bstats). It is on by default, and you can turn it off.
+
+The page contacts no other site by default. Only these settings make the player's browser do that:
 
 - a `BRAND_FONT_DISPLAY` or `BRAND_FONT_BODY` that does not come with the page (Google Fonts)
 - a `BRAND_LOGO_URL` on another site
 - images from other sites in your `custom.css`
+
+## bStats
+
+VoiceGate uses [bStats](https://bstats.org) to count how many servers run it. No player names, UUIDs, IP addresses, or audio are sent. The relay and the page do not use bStats.
+
+About every 30 minutes, the plugin sends:
+
+- a random server ID, made by bStats the first time it runs
+- the server software and its version, online mode, and the number of players online
+- the Java version, operating system, and number of CPU cores
+- the VoiceGate version
+
+bStats also records the server's country. See its [notes for server owners](https://bstats.org/docs/server-owners). The combined charts are [public](https://bstats.org/plugin/bukkit/VoiceGate/36402).
+
+To turn it off, set `enabled: false` in `plugins/bStats/config.yml` and restart. Every plugin on the server shares this file, so it turns off bStats for all of them.
 
 ## Keeping the relay safe
 

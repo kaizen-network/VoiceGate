@@ -268,6 +268,8 @@ def prepare_paper(version, name, plugins):
     (folder / "plugins").mkdir()
     for jar in plugins:
         shutil.copy2(jar, folder / "plugins")
+    # Bench servers are not real ones, so they stay out of every plugin's statistics.
+    write(folder / "plugins" / "bStats" / "config.yml", "enabled: false\n")
     write(folder / "plugins" / "voicechat" / "voicechat-server.properties", f"port={VOICE_PORTS[name]}\nbind_address=127.0.0.1\n")
     write(folder / "plugins" / "VoiceGate" / "config.yml", "\n".join([
         f'relay-url: "ws://127.0.0.1:{RELAY_PORT}/backend"', f'server-name: "{name}"', f'secret: "{BACKEND_SECRET}"',

@@ -31,3 +31,7 @@ First release: a relay that serves the voice page, and a plugin for Paper.
 - A Docker image with a ready Compose file and automatic HTTPS, and a zip for running it without Docker.
 - A limit on connections per address, and limits on how fast each page can send.
 - The relay keeps one file: the UUIDs of players who linked or unlinked a browser, with the time.
+
+### Statistics
+
+- The plugin sends anonymous usage statistics to [bStats](https://bstats.org). No player names, UUIDs, IP addresses, or audio are sent. See [what is sent and how to turn it off](docs/security-and-privacy.md#bstats).

@@ -24,9 +24,8 @@ Only list versions that were tested. When a newer one passes, add it to the [com
 ## Before the first release
 
 1. Make the repository public. The store pages show images from it, and GitHub offers private vulnerability reports only on public repositories. Turn those on in the security settings, because `SECURITY.md` sends people there.
-2. Register the plugin on [bStats](https://bstats.org) and put its number in `BSTATS_ID` in `VoiceGatePlugin.java`. Until then nothing is sent. Then describe it in `docs/security-and-privacy.md`.
-3. Create the `voicegate` project on Modrinth and the `VoiceGate` project on Hangar by hand, with `Release` and `Snapshot` channels on Hangar. The workflows cannot do that.
-4. Add the repository secrets `MODRINTH_TOKEN` (read and write projects, read and create versions) and `HANGAR_TOKEN` (`view_public_info`, `create_version`, `edit_page`).
-5. After the first `image.yml` run, make the `voicegate-relay` package public in the organization's package settings. New packages start out private.
+2. Create the `voicegate` project on Modrinth and the `VoiceGate` project on Hangar by hand, with `Release` and `Snapshot` channels on Hangar. The workflows cannot do that.
+3. Add the repository secrets `MODRINTH_TOKEN` (read and write projects, read and create versions) and `HANGAR_TOKEN` (`view_public_info`, `create_version`, `edit_page`).
+4. After the first `image.yml` run, make the `voicegate-relay` package public in the organization's package settings. New packages start out private.
 
 `python tools/publish_modrinth.py --tag v<version> --dist <folder with the jar> --dry-run` shows what would be uploaded. `publish_hangar.py` has the same options.

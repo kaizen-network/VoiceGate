@@ -18,6 +18,8 @@ Let players join [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-ch
 - Vanished players and spectators nearby are not heard or named.
 - Audio goes through your own relay, and is never stored or decoded on the way.
 
+VoiceGate sends anonymous usage statistics to bStats, with no player names or IP addresses. See [what is sent and how to turn it off](https://kaizenmc.id/software/voicegate/security-and-privacy#bstats).
+
 ## Requirements
 
 - Paper or Purpur 1.21.11 or newer, on Java 21 or newer (Minecraft 26.1 and newer need Java 25). Folia is not supported.

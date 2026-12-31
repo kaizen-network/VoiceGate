@@ -39,10 +39,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Connects this server to the voice relay so players can use Simple Voice Chat from a browser. */
 public final class VoiceGatePlugin extends JavaPlugin implements Listener {
-    /** The plugin's number on bstats.org, or 0 while it has none; then nothing is sent. */
-    private static final int BSTATS_ID = 0;
+    private static final int BSTATS_ID = 36402;
 
     private Settings settings;
+    private Metrics metrics;
     private RelayRouter router;
     private Ticker ticker;
     private RelayClient relay;
@@ -68,7 +68,7 @@ public final class VoiceGatePlugin extends JavaPlugin implements Listener {
         router.on("linkResult", command::onLinkResult);
         router.on("unlinked", command::onUnlinked);
         try {
-            if (BSTATS_ID > 0) new Metrics(this, BSTATS_ID);
+            metrics = new Metrics(this, BSTATS_ID);
         } catch (RuntimeException | LinkageError e) {
             // Paper disables a plugin whose onEnable throws, which would turn web voice off.
             getLogger().warning("Could not start bStats: " + e);
@@ -107,6 +107,7 @@ public final class VoiceGatePlugin extends JavaPlugin implements Listener {
     }
 
     @Override public void onDisable() {
+        if (metrics != null) metrics.shutdown();
         if (sessions != null) sessions.disableAll();
         if (groups != null) groups.close();
         if (relay != null) relay.close();
