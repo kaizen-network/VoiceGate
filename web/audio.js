@@ -42,7 +42,6 @@ let keyHeld = false;
 let buttonHeld = false;
 let talking = false;
 let tickTimer = 0;
-let shownSpeakers = '';
 let shownRecent = '';
 const recent = new Map();
 const view = {level: 0, speakers: []};
@@ -148,11 +147,9 @@ export function stop() {
     recent.clear();
     view.level = 0;
     view.speakers = [];
-    shownSpeakers = '';
     shownRecent = '';
     if (ui) {
         ui.setLevel(0);
-        ui.setSpeakers([]);
         ui.setRecent([]);
     }
 }
@@ -364,15 +361,10 @@ function tick() {
     }
     const nameOf = (uuid) => ui.nameOf(uuid) ?? ui.t('talkingUnknown');
 
-    const names = [...new Set(talkers.map(nameOf))];
-    view.speakers = names;
-    if (names.join('\n') !== shownSpeakers) {
-        shownSpeakers = names.join('\n');
-        ui.setSpeakers(names);
-    }
+    view.speakers = [...new Set(talkers.map(nameOf))];
     // First heard first, so rows do not move under a finger on a slider.
-    const list = [...recent.keys()].map((uuid) => ({uuid, name: nameOf(uuid)}));
-    const key = list.map((e) => e.uuid + ' ' + e.name).join('\n');
+    const list = [...recent.keys()].map((uuid) => ({uuid, name: nameOf(uuid), talking: talkers.includes(uuid)}));
+    const key = JSON.stringify(list);
     if (key !== shownRecent) {
         shownRecent = key;
         ui.setRecent(list);

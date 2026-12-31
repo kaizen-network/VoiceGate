@@ -1,0 +1,23 @@
+/* The dark values of theme.css. index.html loads it for browsers that prefer dark; app.js turns it on or off when the owner chose one. */
+:root {
+  --base-bg: #16181b;
+  --base-surface: #1f2226;
+  --ink: #e8eaed;
+  --muted: #a0a6ae;
+  --base-line: #33373d;
+  --warn: #f0b45a;
+  --warn-bg: #3a2c15;
+  --danger: #ff8a7f;
+  --danger-bg: #3d1d1a;
+}
+
+@supports (color: color-mix(in oklab, red, blue)) {
+  :root {
+    --bg: color-mix(in oklab, var(--accent) 7%, var(--base-bg));
+    --surface: color-mix(in oklab, var(--accent) 6%, var(--base-surface));
+    --tint: color-mix(in oklab, var(--accent) 20%, var(--bg));
+    --accent-ink: color-mix(in oklab, var(--accent) 65%, #ffffff);
+    --ring1: color-mix(in oklab, var(--accent) 28%, transparent);
+    --ring2: color-mix(in oklab, var(--accent) 12%, transparent);
+  }
+}

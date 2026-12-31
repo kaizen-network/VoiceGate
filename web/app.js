@@ -1,5 +1,4 @@
 import * as audio from './audio.js';
-import {strings} from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const BACKOFF = [1000, 2000, 4000, 8000, 15000];
@@ -7,6 +6,7 @@ const GROUP_TIMEOUT = 6000;
 const CODE_TTL = 5 * 60 * 1000;
 const COMMAND = /^[a-z0-9_-]{1,32}$/;
 const DARK_TEXT = '#15181c';
+const ENGLISH = {code: 'en', name: 'English'};
 const hasMic = Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 const SYSTEM_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif';
 // Also true for tablets, which open pages as a desktop browser would and give themselves away only by being touched.
@@ -22,8 +22,12 @@ const store = {
     remove(key) { try { localStorage.removeItem(key); } catch { } },
 };
 
+// Page texts by language, from /lang/<code>.json. English is always there and fills in whatever another language leaves out.
+const strings = {en: {}};
+let languages = [ENGLISH];
+
 const st = {
-    lang: pickLang(),
+    lang: 'en',
     screen: 'start',
     connecting: false,
     reconnecting: false,
@@ -34,7 +38,6 @@ const st = {
     server: null,
     group: null,
     groups: [],
-    speakers: [],
     muted: false,
     deafened: false,
     groupError: null,
@@ -64,20 +67,45 @@ const speakerNames = new Map();
 const MAX_NAMES = 500;
 const MAX_VOLUMES = 100;
 
-function pickLang() {
+/** The player's last choice, else the first of the browser's languages that the page has, else the owner's default. */
+function pickLang(fallback) {
+    const codes = languages.map((l) => l.code);
     const saved = store.get('voice.lang');
-    if (saved === 'id' || saved === 'en') return saved;
-    return (navigator.language || '').toLowerCase().startsWith('id') ? 'id' : 'en';
+    if (codes.includes(saved)) return saved;
+    for (const wanted of (navigator.languages ?? []).map((l) => l.toLowerCase())) {
+        const base = wanted.split('-')[0];
+        const found = codes.find((c) => c === wanted) ?? codes.find((c) => c === base) ?? codes.find((c) => c.startsWith(base + '-'));
+        if (found) return found;
+    }
+    return codes.includes(fallback) ? fallback : 'en';
+}
+
+async function setLang(code) {
+    strings[code] ??= await getJson(`/lang/${code}.json`) ?? undefined;
+    // Another choice may have come in while this one loaded.
+    if ($('lang').value && $('lang').value !== code) return;
+    st.lang = strings[code] ? code : 'en';
+    $('lang').value = st.lang;
+    render();
+}
+
+async function getJson(url) {
+    try {
+        const res = await fetch(url, {cache: 'no-cache'});
+        return res.ok ? await res.json() : null;
+    } catch {
+        return null;
+    }
 }
 
 function t(key, vars = {}) {
-    const text = strings[st.lang][key] ?? strings.en[key] ?? key;
+    const text = strings[st.lang]?.[key] ?? strings.en[key] ?? key;
     return text.replace(/\{(\w+)\}/g, (m, name) => vars[name] ?? m);
 }
 
 // The audio engine reads and drives the page only through this object.
 // nameOf(uuid) gives the player name for a heard sender uuid (hyphenated, any case), or null while the server has not named it.
-// setRecent([{uuid, name}]) lists recently heard speakers for the volume sliders; volumeOf(uuid) is a speaker's saved volume (0 to 2).
+// setRecent([{uuid, name, talking}]) lists the players heard lately; volumeOf(uuid) is a player's saved volume (0 to 2).
 // setMicError(on) says whether the chosen microphone failed to open.
 const ui = {
     t,
@@ -92,14 +120,10 @@ const ui = {
     setLevel(level) {
         $('mute').style.setProperty('--level', String(Math.max(0, Math.min(1, Number(level) || 0))));
     },
-    setSpeakers(names) {
-        st.speakers = Array.isArray(names) ? names.map(String) : [];
-        renderSpeakers();
-    },
     setMuted(on) { setMuted(on); },
     setRecent(list) {
         st.recent = Array.isArray(list) ? list : [];
-        renderVolumes();
+        renderPlayers();
     },
     volumeOf,
     setMicError(on) {
@@ -305,7 +329,7 @@ function forget() {
     deafenChoice = null;
     st.deafened = false;
     audio.setDeafened(false);
-    Object.assign(st, {name: null, server: null, group: null, groups: [], speakers: [], groupError: null});
+    Object.assign(st, {name: null, server: null, group: null, groups: [], groupError: null});
 }
 
 function hangUp() {
@@ -528,15 +552,16 @@ function render() {
     $('live-as').hidden = !st.name;
     $('live-as').textContent = st.name ? t('liveAs', {name: st.name}) : '';
     $('live-server').textContent = st.server ?? '';
-    $('live-group').textContent = st.group ? st.group.name : t('liveNoGroup');
+    setText($('live-title'), t(st.deafened ? 'liveDeafened' : st.muted ? 'liveMuted' : 'liveTitle'));
+    setText($('mute-label'), t(st.muted ? 'muted' : 'mute'));
+    setText($('deafen-label'), t(st.deafened ? 'deafened' : 'deafen'));
     $('mute').setAttribute('aria-pressed', String(st.muted));
     $('deafen').setAttribute('aria-pressed', String(st.deafened));
     $('talk-mode').hidden = isPhone;
     for (const radio of document.querySelectorAll('input[name="mode"]')) radio.checked = radio.value === st.mode;
     $('ptt').hidden = st.mode !== 'ptt';
     setText($('volume-out'), $('volume').value + '%');
-    renderSpeakers();
-    renderVolumes();
+    renderPlayers();
     renderGroups();
 }
 
@@ -569,26 +594,16 @@ function setText(el, text) {
     if (el.textContent !== text) el.textContent = text;
 }
 
-function renderSpeakers() {
-    const list = $('speakers');
-    list.replaceChildren(...st.speakers.map((name) => {
-        const li = document.createElement('li');
-        li.textContent = name;
-        return li;
-    }));
-    $('speakers-none').hidden = st.speakers.length > 0;
-}
-
 // Rows are kept and only added or removed, so a slider being dragged is never rebuilt.
-function renderVolumes() {
-    const list = $('volume-list');
+function renderPlayers() {
+    const list = $('players');
     const rows = new Map([...list.children].map((li) => [li.dataset.uuid, li]));
     const wanted = new Set(st.recent.map((r) => r.uuid));
     for (const [uuid, li] of rows) if (!wanted.has(uuid)) li.remove();
-    for (const {uuid, name} of st.recent) {
+    for (const {uuid, name, talking} of st.recent) {
         let li = rows.get(uuid);
         if (!li) {
-            li = $('volume-row').content.firstElementChild.cloneNode(true);
+            li = $('player-row').content.firstElementChild.cloneNode(true);
             li.dataset.uuid = uuid;
             const input = li.querySelector('input');
             input.value = String(Math.round(volumeOf(uuid) * 100));
@@ -599,13 +614,15 @@ function renderVolumes() {
             input.addEventListener('change', () => saveVolume(uuid, Number(input.value) / 100));
             list.append(li);
         }
-        setText(li.querySelector('.volume-name'), name);
+        li.classList.toggle('talking', talking);
+        setText(li.querySelector('.talking-text'), talking ? t('playerTalking') : '');
+        setText(li.querySelector('.player-name'), name);
         const input = li.querySelector('input');
         const label = t('volumeLabel', {name});
         if (input.getAttribute('aria-label') !== label) input.setAttribute('aria-label', label);
         setText(li.querySelector('output'), input.value + '%');
     }
-    $('volumes-none').hidden = st.recent.length > 0;
+    $('players-none').hidden = st.recent.length > 0;
 }
 
 function renderGroups() {
@@ -673,20 +690,13 @@ function renderGroups() {
 
 /* Branding */
 
-async function applyBrand() {
-    let brand = {};
-    try {
-        const res = await fetch('/brand.json', {cache: 'no-cache'});
-        if (res.ok) brand = await res.json();
-    } catch {
-        return;
-    }
+function applyBrand(brand) {
     const root = document.documentElement.style;
     if (typeof brand.name === 'string' && brand.name.trim()) {
         document.title = brand.name.trim();
         $('brand-name').textContent = brand.name.trim();
     }
-    if (typeof brand.logoUrl === 'string' && brand.logoUrl.startsWith('https://')) {
+    if (typeof brand.logoUrl === 'string' && /^(https:\/\/|\/custom\/)/.test(brand.logoUrl)) {
         $('logo').src = brand.logoUrl;
         $('logo').hidden = false;
         $('mark').hidden = true;
@@ -699,15 +709,34 @@ async function applyBrand() {
     }
     const accent = typeof brand.accent === 'string' ? hex(brand.accent) : null;
     if (accent) {
+        // The page's own tab icon in the owner's colour; an icon file of theirs replaces it below.
+        $('icon').href = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+            + `<circle cx="16" cy="16" r="16" fill="${accent}"/><path d="${$('mark').querySelector('path').getAttribute('d')}" `
+            + `stroke="${onAccent(accent)}" stroke-width="2.2" stroke-linecap="round"/></svg>`);
         root.setProperty('--accent', accent);
         root.setProperty('--on-accent', onAccent(accent));
     }
     if (typeof brand.command === 'string' && COMMAND.test(brand.command)) {
         st.command = brand.command;
-        render();
     }
+    if (typeof brand.iconUrl === 'string') $('icon').href = brand.iconUrl;
+    if (brand.theme === 'light' || brand.theme === 'dark') {
+        root.colorScheme = brand.theme;
+        $('dark').media = brand.theme === 'dark' ? 'all' : 'not all';
+    }
+    if (Array.isArray(brand.languages) && brand.languages.length) languages = brand.languages;
     font(brand.fontDisplay, '--font-display');
     font(brand.fontBody, '--font-body');
+    // Last, so the owner's rules win.
+    if (typeof brand.cssUrl === 'string') stylesheet(brand.cssUrl);
+}
+
+function stylesheet(url) {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = url;
+    document.head.append(link);
+    return link;
 }
 
 /** The colour as #rrggbb, or null unless it is #rgb or #rrggbb. */
@@ -734,28 +763,22 @@ function luminance(color) {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-// Served with the page, so the browser does not have to contact Google for these.
-const BUNDLED_FONTS = new Map([['Inter', 'inter'], ['Plus Jakarta Sans', 'plus-jakarta-sans']]);
+// Declared in theme.css and served with the page, so the browser does not have to contact Google for these.
+const BUNDLED_FONTS = ['Inter', 'Plus Jakarta Sans'];
 
 function font(family, variable) {
     if (typeof family !== 'string' || !/^[A-Za-z0-9 ]{1,60}$/.test(family.trim())) return;
     const name = family.trim();
     document.documentElement.style.setProperty(variable, `"${name}", ${SYSTEM_FONT}`);
-    if (BUNDLED_FONTS.has(name)) {
-        document.fonts.add(new FontFace(name, `url(fonts/${BUNDLED_FONTS.get(name)}.woff2)`, {weight: '400 800', display: 'swap'}));
-        return;
-    }
+    if (BUNDLED_FONTS.includes(name)) return;
     const url = (weights) => 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(name).replace(/%20/g, '+')
         + weights + '&display=swap';
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
     // Google answers an error when a family lacks one of the listed weights, so each failure asks for fewer.
     const tries = [':wght@400;700;800', ':wght@400;700', ''];
-    link.href = url(tries.shift());
+    const link = stylesheet(url(tries.shift()));
     link.onerror = () => {
         if (tries.length) link.href = url(tries.shift());
     };
-    document.head.append(link);
 }
 
 /* Wiring */
@@ -803,17 +826,32 @@ $('group-create').addEventListener('submit', (event) => {
     $('create-password').value = '';
     groupOp({op: 'create', name, password, type: $('create-type').value});
 });
-$('lang').addEventListener('click', () => {
-    st.lang = st.lang === 'id' ? 'en' : 'id';
-    store.set('voice.lang', st.lang);
-    render();
+$('lang').addEventListener('change', () => {
+    store.set('voice.lang', $('lang').value);
+    setLang($('lang').value);
 });
 setInterval(() => { if (st.screen === 'code') renderCode(); }, 1000);
 
-render();
-applyBrand();
-audio.supported().then((result) => {
-    caps = result;
+/** Without texts there is nothing to show, so a failed load is tried until it works. */
+async function english() {
+    for (;;) {
+        const texts = await getJson('/lang/en.json');
+        if (texts) return texts;
+        await new Promise((done) => { setTimeout(done, 2000); });
+    }
+}
+
+async function boot() {
+    const [texts, brand, support] = await Promise.all([english(), getJson('/brand.json'), audio.supported()]);
+    strings.en = texts;
+    caps = support;
+    applyBrand(brand ?? {});
+    $('lang').replaceChildren(...languages.map((l) => new Option(l.name, l.code)));
+    $('lang').hidden = languages.length < 2;
+    const lang = pickLang(brand?.language);
+    $('lang').value = lang;
+    await setLang(lang);
+    $('main').hidden = false;
     if (!caps.opus || !isSecureContext) show('unsupported');
-    else render();
-});
+}
+boot();

@@ -70,7 +70,7 @@ function draw() {
     g.fillRect(0, 0, W, H);
     if (!ui) return;
     const s = ui.state;
-    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#5b8def';
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#22b8cf';
     if (s.reconnecting) {
         wrap(ui.t('noticeReconnect'), 26, 60);
         return;

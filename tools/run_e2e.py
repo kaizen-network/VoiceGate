@@ -26,6 +26,7 @@ project = Path(__file__).resolve().parents[1]
 FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 ROOT = project / ".run" / "e2e"
 CACHE = ROOT / "cache"
+VERSION = re.search(r"^version=(.+)$", (project / "gradle.properties").read_text(encoding="utf-8"), re.M)[1].strip()
 FIXTURES = project / "tools" / "fixtures" / "opus"
 PROXY_PORT = 25690
 PORTS = {"s1": 25691, "s2": 25692}
@@ -53,6 +54,8 @@ parser.add_argument("--pairs", default="1.21.11,26.3", help="Paper versions to r
 parser.add_argument("--only", help="Run only scenarios whose name contains this text")
 parser.add_argument("--load", type=int, help="Run the load check with this many bots instead of the scenarios")
 parser.add_argument("--page", action="store_true", help="Run the real page in headless Chrome instead of the scenarios (needs Playwright)")
+parser.add_argument("--plugin", type=Path, help="Use this VoiceGate-Paper jar instead of the built one, for example an older release against"
+                    " the new relay and page")
 parser.add_argument("--no-build", action="store_true", help="Use the jars already built")
 parser.add_argument("--java", default=str(Path(os.environ["JAVA_HOME"]) / "bin" / "java") if os.environ.get("JAVA_HOME") else "java",
                     help="Java 25 to run everything with (default: JAVA_HOME's)")
@@ -319,7 +322,7 @@ class Bench:
         self.relay_runs += 1
         env = dict(os.environ, PORT=str(RELAY_PORT), RELAY_SECRET=RELAY_SECRET, BACKEND_SECRET=BACKEND_SECRET, WEB_ROOT=str(project / "web"),
                    DATA_DIR=str(self.dir))
-        lib = project / "relay" / "build" / "install" / "relay" / "lib"
+        lib = project / "relay" / "build" / "install" / "VoiceGate-Relay" / "lib"
         self.relay = Proc([args.java, "-Xmx256m", "-cp", str(lib / "*"), "io.github.voicegate.relay.RelayMain"], self.dir,
                           self.dir / f"relay-{self.relay_runs}.log", env)
         self.procs.append(self.relay)
@@ -327,7 +330,7 @@ class Bench:
 
     def start(self):
         pair = PAIRS[self.version]
-        plugins = [project / "platform-paper/build/libs/VoiceGate-Paper-0.1.0.jar", project / "tools/e2e-helper/build/libs/VoiceGateE2E.jar",
+        plugins = [args.plugin or project / f"platform-paper/build/libs/VoiceGate-Paper-{VERSION}.jar", project / "tools/e2e-helper/build/libs/VoiceGateE2E.jar",
                    modrinth("simple-voice-chat", pair["svc"], "bukkit")]
         if pair["via"]:
             plugins += [modrinth("viaversion", VIA, "paper"), modrinth("viabackwards", VIA, "paper")]
@@ -769,6 +772,45 @@ def page_states(pw, browser, p, shots):
     check(p + "the fonts that come with the page load from it, without asking Google", loaded and not any("google" in u for u in asked), asked)
     page.context.close()
 
+    def branded(brand, texts={}, scheme="light", locale="en-US"):
+        page = browser.new_context(color_scheme=scheme, locale=locale).new_page()
+        page.route("**/brand.json", lambda route: route.fulfill(json={"name": "Voice", **brand}))
+        page.route("**/custom/custom.css", lambda route: route.fulfill(body="h1 { color: rgb(1, 2, 3); }", content_type="text/css"))
+        for code, own in texts.items():
+            page.route(f"**/lang/{code}.json", (lambda own: lambda route: route.fulfill(json=own))(own))
+        page.goto(f"http://127.0.0.1:{RELAY_PORT}/")
+        until(page, "!document.getElementById('main').hidden", 5)
+        return page
+
+    title = "document.querySelector('#screen-start h1').textContent"
+    langs = {"languages": [{"code": "en", "name": "English"}, {"code": "id", "name": "Bahasa Indonesia"}, {"code": "pt-br", "name": "Portugu\u00eas"}], "language": "id"}
+    own = {"pt-br": {"startTitle": "Voz no navegador"}}
+    page = branded(langs, own, locale="pt-PT")
+    first = page.evaluate(title)
+    rest = page.inner_text("#start")
+    page.select_option("#lang", "id")
+    until(page, "document.documentElement.lang === 'id'", 5)
+    check(p + "an owner's language is picked by the browser's, falls back to English where it has no text, and can be switched",
+          first == "Voz no navegador" and rest == "Start" and page.evaluate(title) not in (first, "Voice chat in your browser")
+          and page.evaluate("localStorage.getItem('voice.lang')") == "id", (first, rest, page.evaluate(title)))
+    page.context.close()
+    page = branded(langs, own, locale="de-DE")
+    check(p + "a browser in a language the page does not have gets the owner's default", page.evaluate("document.documentElement.lang") == "id",
+          page.evaluate("document.documentElement.lang"))
+    page.context.close()
+
+    background = "getComputedStyle(document.body).backgroundColor"
+    seen = {}
+    for theme in ("auto", "light", "dark"):
+        for scheme in ("light", "dark"):
+            page = branded({"theme": theme, "cssUrl": "/custom/custom.css"}, scheme=scheme)
+            styled = until(page, "getComputedStyle(document.querySelector('h1')).color === 'rgb(1, 2, 3)'", 3)
+            seen[theme, scheme] = page.evaluate(background)
+            page.context.close()
+    light, dark = seen["auto", "light"], seen["auto", "dark"]
+    check(p + "the owner's theme wins over the browser's, and auto follows it", light != dark and seen["light", "dark"] == light and seen["dark", "light"] == dark, seen)
+    check(p + "the owner's custom.css wins over the page's own styles", styled, None)
+
     page, _ = open_with(lambda ws, msg: ws.close(code=4004))
     check(p + "an outdated page says so and stops reconnecting", until(page, "!document.getElementById('screen-outdated').hidden", 5)
           and not shown(page, "notice-reconnect"), page.inner_text("main")[:200])
@@ -1005,15 +1047,15 @@ def page_check(bench):
                        " for (const v of buf) window.__peak = Math.max(window.__peak, Math.abs(v)); }, 20); })")
             decoded = a.evaluate(f"{AUDIO}.then((d) => d.playback.decoded)")
             helper(s1, f"play {speaker} 150", rf"VGH play {speaker} 150")
-            named = until(a, f"[...document.querySelectorAll('#speakers li')].some((li) => li.textContent === '{speaker}')", 5)
+            named = until(a, f"[...document.querySelectorAll('#players .talking .player-name')].some((n) => n.textContent === '{speaker}')", 5)
             if pip:
                 time.sleep(0.3)
                 snapshot(a, bench.dir / "pip-live-muted.png")
             speaker_uuid = offline_uuid(speaker)
-            row = f"#volume-list li[data-uuid='{speaker_uuid}'] input"
+            row = f"#players li[data-uuid='{speaker_uuid}'] input"
             slide = "(v) => { const i = document.querySelector(\"" + row + "\"); i.value = v; i.dispatchEvent(new Event('input'));" \
                     " i.dispatchEvent(new Event('change')); }"
-            if check(p + "the speaker gets a volume slider", until(a, f"document.querySelector(\"{row}\") !== null", 3), a.inner_html("#volume-list")):
+            if check(p + "the speaker gets a volume slider", until(a, f"document.querySelector(\"{row}\") !== null", 3), a.inner_html("#players")):
                 a.evaluate(slide, 50)
                 gains = a.evaluate(f"{AUDIO}.then((d) => d.gains())")
                 stored = a.evaluate(f"localStorage.getItem('voice.vol.{speaker_uuid}')")
@@ -1029,15 +1071,15 @@ def page_check(bench):
             check(p + "c: tone from SVC is decoded and played (non-silent output)", stats["decoded"] - decoded >= 140 and peak > 0.01,
                   (stats, decoded, peak))
             print(f"  decoded {stats['decoded'] - decoded} of 150 frames, {stats['dropped']} dropped, output peak {peak:.3f}", flush=True)
-            check(p + "d: the speaker's name shows under Talking now", named, a.inner_html("#speakers"))
+            check(p + "d: the speaker is marked as talking", named, a.inner_html("#players"))
             time.sleep(1)
-            check(p + "d2: Talking now clears after the tone ends", a.evaluate("document.querySelectorAll('#speakers li').length") == 0,
-                  a.inner_html("#speakers"))
+            check(p + "d2: the mark clears after the tone ends, and the player stays listed", a.evaluate(
+                "document.querySelectorAll('#players .talking').length === 0 && document.querySelectorAll('#players li').length > 0"), a.inner_html("#players"))
 
             phone = browser.new_context(**pw.devices["Pixel 7"])
             ph = phone.new_page()
             ph.goto(f"http://127.0.0.1:{RELAY_PORT}/")
-            check(p + "push to talk is hidden on a phone", ph.evaluate("document.getElementById('talk-mode').hidden"), None)
+            check(p + "push to talk is hidden on a phone", until(ph, "!document.getElementById('main').hidden && document.getElementById('talk-mode').hidden", 5), None)
             phone.close()
 
             # Two pages, each linked as one of the two bots standing together: each hears the other through SVC.
@@ -1052,7 +1094,7 @@ def page_check(bench):
                 other = {listener: speaker, speaker: listener}
                 for name, page in ((listener, a), (speaker, b)):
                     got = page.evaluate(f"{AUDIO}.then((d) => d.playback.decoded)") - heard[name]
-                    talking = page.evaluate("[...document.querySelectorAll('#speakers li')].map((li) => li.textContent)")
+                    talking = page.evaluate("[...document.querySelectorAll('#players .talking .player-name')].map((n) => n.textContent)")
                     check(p + f"two pages: {name}'s page hears {other[name]}'s page", got > 50, (got, talking))
                     print(f"  {name}'s page decoded {got} frames in 4 s, talking now {talking}", flush=True)
                 if pip:
@@ -1090,8 +1132,8 @@ def page_check(bench):
 def main():
     if not args.no_build:
         build()
-    for jar in ("platform-paper/build/libs/VoiceGate-Paper-0.1.0.jar", "tools/e2e-helper/build/libs/VoiceGateE2E.jar",
-                "relay/build/install/relay/lib/relay-0.1.0.jar"):
+    for jar in (f"platform-paper/build/libs/VoiceGate-Paper-{VERSION}.jar", "tools/e2e-helper/build/libs/VoiceGateE2E.jar",
+                f"relay/build/install/VoiceGate-Relay/lib/relay-{VERSION}.jar"):
         assert (project / jar).is_file(), "Build first (" + jar + ")"
     for version in args.pairs.split(","):
         bench = Bench(version)
