@@ -19,6 +19,8 @@ Publishing the release starts three workflows:
 
 Each can be run again by hand with the release tag. Modrinth and Hangar skip a version that is already there. A version with a `-`, such as `1.1.0-beta.1`, is marked as a beta and does not move the `<major>` and `latest` image tags.
 
+Modrinth limits which icons and page pictures a project may use, so keep `MODRINTH.md` to real screenshots.
+
 Only list versions that were tested. When a newer one passes, add it to the [compatibility](../compatibility.md) page and raise `max_game_version` in `tools/modrinth.json` and `max_version` in `tools/hangar.json`.
 
 ## Before the first release
@@ -26,6 +28,6 @@ Only list versions that were tested. When a newer one passes, add it to the [com
 1. Make the repository public. The store pages show images from it, and GitHub offers private vulnerability reports only on public repositories. Turn those on in the security settings, because `SECURITY.md` sends people there.
 2. Create the `voicegate` project on Modrinth and the `VoiceGate` project on Hangar by hand, with `Release` and `Snapshot` channels on Hangar. The workflows cannot do that.
 3. Add the repository secrets `MODRINTH_TOKEN` (read and write projects, read and create versions) and `HANGAR_TOKEN` (`view_public_info`, `create_version`, `edit_page`).
-4. After the first `image.yml` run, make the `voicegate-relay` package public in the organization's package settings. New packages start out private.
+4. After the first `image.yml` run, make the `voicegate-relay` package public in its package settings. New packages start out private, and the organization has to allow public ones.
 
 `python tools/publish_modrinth.py --tag v<version> --dist <folder with the jar> --dry-run` shows what would be uploaded. `publish_hangar.py` has the same options.

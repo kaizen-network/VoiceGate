@@ -1,5 +1,3 @@
-![VoiceGate: Simple Voice Chat from a browser, no mod needed](https://raw.githubusercontent.com/kaizen-network/VoiceGate/main/docs/images/banner.webp)
-
 Let players join [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) from a web browser, without installing the mod. VoiceGate works for Java players and for Bedrock players who join through Geyser, also on the same phone they play on.
 
 **You also need to run the relay**, a small web server that serves the voice page. It needs a domain and comes as a Docker image with a ready Compose file. See the [installation guide](https://kaizenmc.id/software/voicegate/installation).
