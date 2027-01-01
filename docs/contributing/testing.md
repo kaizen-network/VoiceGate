@@ -43,7 +43,8 @@ Options:
 - `--only game_to_web` runs one scenario (link always runs first).
 - `--plugin <jar>` tests that plugin jar instead of the built one, for example the last release against the new relay and page.
 - `--load 30` runs the load check instead: 30 bots and 30 linked pages on one server, with Paper's MSPT before, during and after. It fails if either reading taken while the pages are linked and audio plays (1-minute average) is more than 2 ms above the reading taken before, with the same bots online.
-- `--page` runs the real web page instead of the stand-in: headless Chrome with a fake microphone, linked to two bots. It checks linking, mic frames reaching Simple Voice Chat, a tone being decoded and played, the mark on a talking player, mute, push to talk, player and master volume, the floating window, two pages hearing each other, that nothing is sent outside a call, and that unlinking lets go of the microphone. Against a scripted relay it also checks owner languages, themes and CSS, an outdated page, a connection that stops answering, deafen over a reconnect, an expired code, a microphone that fails, and the phone and tablet layout. Screenshots of the live screen go to `.run/e2e/<version>/screens/`. Needs Google Chrome and Python Playwright (`pip install playwright`). Snapshots of the floating window go to `.run/e2e/<version>/pip-*.png`.
+- `--page` runs the real web page instead of the stand-in: headless Chrome with a fake microphone, linked to two bots. It checks linking, mic frames reaching Simple Voice Chat, a tone being decoded and played, the mark on a talking player, mute, push to talk, player and master volume, the floating window, two pages hearing each other, that nothing is sent outside a call, and that unlinking lets go of the microphone. Against a scripted relay it also checks owner languages, themes and CSS, an outdated page, a connection that stops answering, deafen over a reconnect, an expired code, a microphone that fails, unlinking with and without an answer from the relay, an unlink from the game, and the phone and tablet layout. Screenshots of the live screen go to `.run/e2e/<version>/screens/`. Needs Google Chrome and Python Playwright (`pip install playwright`). Snapshots of the floating window go to `.run/e2e/<version>/pip-*.png`.
+- `--page-states` runs only that scripted part. It starts just the relay, needs no `--modules`, and takes about a minute.
 
 ### Scenarios
 
@@ -53,7 +54,7 @@ Options:
 4. `server_switch`: the bot moves to the second server; audio works there without a new code.
 5. `relay_restart`: the relay is killed and started again; the page resumes with its token and audio is back within 20 seconds.
 6. `hidden`: a hidden speaker is neither heard nor named, and Simple Voice Chat is not told about a hidden web player until they show up. Also reads `%voicegate_connected%` through PlaceholderAPI. Runs right after linking.
-7. `unlink`: `/voice unlink` sends the page back to a code, and its old token no longer works.
+7. `unlink`: after `/voice unlink` the stand-in gets a new code, and its old token no longer works. The real page goes back to its start screen.
 
 ### Files
 

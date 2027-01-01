@@ -3,8 +3,10 @@
 Each version pair runs Velocity with two Paper servers (s1, s2) and the relay, all on 127.0.0.1. Bots (tools/bot.cjs) are the players and tools/browser_standin.cjs is the web page. Server jars are downloaded once into .run/e2e/cache. Builds first unless --no-build. Needs Node 24+ and a node_modules folder with minecraft-protocol.
 
   python tools/run_e2e.py --modules <node_modules> [--pairs 1.21.11,26.3] [--only <scenario>] [--load 30] [--no-build]
+  python tools/run_e2e.py --page-states [--no-build]
 
 --load N runs the load check instead of the scenarios: N bots and N linked stand-ins on s1, MSPT before, during and after.
+--page-states starts only the relay and runs the page against a scripted one in headless Chrome: no game server, about a minute.
 Exits 1 if any check fails.
 """
 import argparse
@@ -50,17 +52,21 @@ LINKED_TEXT = "Your browser is connected to voice chat"
 UNLINKED_TEXT = "Your browser is disconnected from voice chat"
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-parser.add_argument("--modules", required=True, type=Path, help="node_modules folder with minecraft-protocol")
+parser.add_argument("--modules", type=Path, help="node_modules folder with minecraft-protocol")
 parser.add_argument("--pairs", default="1.21.11,26.3", help="Paper versions to run, comma separated (" + ", ".join(PAIRS) + ")")
 parser.add_argument("--only", help="Run only scenarios whose name contains this text")
 parser.add_argument("--load", type=int, help="Run the load check with this many bots instead of the scenarios")
 parser.add_argument("--page", action="store_true", help="Run the real page in headless Chrome instead of the scenarios (needs Playwright)")
+parser.add_argument("--page-states", action="store_true", help="Run only what the page does on its own, against a scripted relay and"
+                    " without any game server (needs Playwright)")
 parser.add_argument("--plugin", type=Path, help="Use this VoiceGate-Paper jar instead of the built one, for example an older release against"
                     " the new relay and page")
 parser.add_argument("--no-build", action="store_true", help="Use the jars already built")
 parser.add_argument("--java", default=str(Path(os.environ["JAVA_HOME"]) / "bin" / "java") if os.environ.get("JAVA_HOME") else "java",
                     help="Java 25 to run everything with (default: JAVA_HOME's)")
 args = parser.parse_args()
+if not args.page_states and not args.modules:
+    parser.error("--modules is required")
 
 results = []
 
@@ -225,7 +231,7 @@ def msg_of(t, s=None):
 
 def build():
     gradlew = str(project / ("gradlew.bat" if os.name == "nt" else "gradlew"))
-    for extra in ([":relay:installDist", ":platform-paper:shadowJar"], ["-p", "tools/e2e-helper", "jar"]):
+    for extra in ([[":relay:installDist"]] if args.page_states else [[":relay:installDist", ":platform-paper:shadowJar"], ["-p", "tools/e2e-helper", "jar"]]):
         subprocess.run([gradlew, "--no-daemon", "-q"] + extra, cwd=project, check=True)
 
 
@@ -934,6 +940,98 @@ def page_states(pw, browser, p, shots):
           and not shown(page, "mic-retry"), failed)
     page.context.close()
 
+    mic_live = f"{AUDIO}.then((d) => d.micLive())"
+    token_kept = "localStorage.getItem('voice.token')"
+
+    def linked(conns, refuse_after=None, drop_after=None):
+        """Links every connection, up to a number of them: later ones get a code instead, or are closed at once."""
+        def relay(ws, msg):
+            if msg["t"] == "hello":
+                conns.append(ws)
+                if drop_after is not None and len(conns) > drop_after:
+                    return ws.close(code=1001)
+                if refuse_after is not None and len(conns) > refuse_after:
+                    return say(ws, t="code", code="123456")
+            live()(ws, msg)
+        return relay
+
+    conns = []
+    page, sent = open_with(linked(conns))
+    until(page, "!document.getElementById('screen-live').hidden", 5)
+    page.click("#unlink")
+    page.wait_for_timeout(1000)
+    gone = (shown(page, "screen-start") and sent[-1] == {"t": "unlink"} and not page.evaluate(mic_live)
+            and page.evaluate(token_kept) is None)
+    # Heard only if the page kept its connection open for the answer.
+    say(conns[0], t="unlinked")
+    page.wait_for_timeout(5500)
+    check(p + "unlink forgets the link at once, and still hears the relay's answer a second later", gone
+          and not shown(page, "notice-unlink"), (gone, sent[-3:]))
+    page.context.close()
+
+    page, sent = open_with(live())
+    until(page, "!document.getElementById('screen-live').hidden", 5)
+    page.click("#unlink")
+    told = until(page, "!document.getElementById('notice-unlink').hidden", 9) and shown(page, "screen-start")
+    page.set_viewport_size({"width": 360, "height": 800})
+    page.screenshot(path=str(shots / "unlink-unconfirmed-360.png"), full_page=True)
+    page.click("#start")
+    # Waits for the new link as well: closing Chrome's context while it opens the microphone can take the whole browser down.
+    check(p + "an unlink the relay did not answer says so, until the next start", told and until(
+        page, "document.getElementById('notice-unlink').hidden && !document.getElementById('screen-live').hidden", 5), page.inner_text("main")[:300])
+    page.context.close()
+
+    conns = []
+    page, sent = open_with(linked(conns, drop_after=1))
+    until(page, "!document.getElementById('screen-live').hidden", 5)
+    conns[0].close(code=1001)
+    for _ in range(50):
+        if len(conns) > 1:
+            break
+        page.wait_for_timeout(100)
+    # The first new try has just failed, and the next is two seconds away.
+    page.wait_for_timeout(300)
+    page.click("#unlink")
+    check(p + "an unlink without a connection says at once that the relay was not told", until(
+        page, "!document.getElementById('notice-unlink').hidden", 1) and shown(page, "screen-start")
+        and not any(m["t"] == "unlink" for m in sent) and page.evaluate(token_kept) is None, sent[-3:])
+    page.context.close()
+
+    page, sent = open_with(live())
+    until(page, "!document.getElementById('screen-live').hidden", 5)
+    page.click("#unlink")
+    page.click("#start")
+    again = until(page, "!document.getElementById('screen-live').hidden", 5)
+    page.wait_for_timeout(5500)
+    check(p + "a player who starts again right after an unlink is not told about it later", again and not shown(page, "notice-unlink"),
+          page.inner_text("main")[:300])
+    page.context.close()
+
+    conns = []
+    page, sent = open_with(linked(conns))
+    until(page, "!document.getElementById('screen-live').hidden", 5)
+    window = bool(page.evaluate("document.pictureInPictureEnabled")) and open_pip(page)
+    say(conns[0], t="code", code="654321")
+    check(p + "an unlink from the game sends the page back to Start, lets go of the microphone and closes the floating window", until(
+        page, "!document.getElementById('screen-start').hidden", 3) and not page.evaluate(mic_live) and page.evaluate(token_kept) is None
+        and not shown(page, "notice-unlink") and until(page, "document.pictureInPictureElement === null", 2),
+        (window, page.inner_text("main")[:300]))
+    page.context.close()
+
+    conns = []
+    page, sent = open_with(linked(conns, refuse_after=1))
+    until(page, "!document.getElementById('screen-live').hidden", 5)
+    conns[0].close(code=1001)
+    check(p + "a token that is refused after a reconnect gets a code, with the microphone still open", until(
+        page, "document.getElementById('code-a').textContent === '123'", 8) and shown(page, "screen-code") and page.evaluate(mic_live),
+        page.inner_text("main")[:300])
+    page.context.close()
+
+    page, sent = open_with(code_only, script="localStorage.setItem('voice.token', 'refused')")
+    check(p + "a token that is refused at the start gets a code", until(page, "document.getElementById('code-a').textContent === '123'", 5)
+          and shown(page, "screen-code") and sent[0].get("token") == "refused" and page.evaluate(token_kept) is None, sent[:2])
+    page.context.close()
+
     # Chrome on a large tablet says it is a desktop browser; only the touch screen gives it away.
     tablet = {"has_touch": True, "is_mobile": True, "viewport": {"width": 1000, "height": 700}, "user_agent": browser.new_context().new_page().evaluate(
         "navigator.userAgent")}
@@ -978,6 +1076,33 @@ def page_states(pw, browser, p, shots):
     page.context.close()
 
 
+def chrome(pw, wav):
+    """Headless Chrome that allows the microphone without asking and plays the file into it."""
+    return pw.chromium.launch(channel="chrome", headless=True, args=[
+        "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={wav}",
+        "--autoplay-policy=no-user-gesture-required"])
+
+
+def page_states_only():
+    """Only the relay runs, to serve the page; everything the page hears comes from the script."""
+    from playwright.sync_api import sync_playwright
+    bench = Bench("page-states")
+    bench.dir.mkdir(parents=True, exist_ok=True)
+    try:
+        if not check("[page-states] the relay starts", bench.start_relay(), bench.relay.text()[-500:]):
+            return
+        with sync_playwright() as pw:
+            browser = chrome(pw, speech_wav(bench.dir / "speech.wav"))
+            try:
+                screens = bench.dir / "screens"
+                screens.mkdir(exist_ok=True)
+                page_states(pw, browser, "[page-states] ", screens)
+            finally:
+                browser.close()
+    finally:
+        bench.close()
+
+
 def page_check(bench):
     """The real page in headless Chrome with a fake microphone, linked to bots on s1."""
     from playwright.sync_api import sync_playwright
@@ -992,9 +1117,7 @@ def page_check(bench):
     wav = speech_wav(bench.dir / "speech.wav")
     problems = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome", headless=True, args=[
-            "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={wav}",
-            "--autoplay-policy=no-user-gesture-required"])
+        browser = chrome(pw, wav)
         try:
             screens = bench.dir / "screens"
             screens.mkdir(exist_ok=True)
@@ -1169,6 +1292,9 @@ def page_check(bench):
                 check(p + "nothing is sent after unlink", sent(b) == unlinked
                       and b.evaluate("!document.getElementById('screen-start').hidden"), (unlinked, sent(b)))
                 check(p + "unlink lets go of the microphone (track stopped)", not b.evaluate(f"{AUDIO}.then((d) => d.micLive())"), None)
+                time.sleep(4)
+                check(p + "the relay answers the unlink, so the page has nothing to warn about",
+                      b.evaluate("document.getElementById('notice-unlink').hidden"), b.inner_text("main")[:300])
         finally:
             browser.close()
     check(p + "no page errors or CSP reports", not problems, problems[:10])
@@ -1179,6 +1305,9 @@ def page_check(bench):
 def main():
     if not args.no_build:
         build()
+    if args.page_states:
+        page_states_only()
+        return summary()
     for jar in (f"platform-paper/build/libs/VoiceGate-Paper-{VERSION}.jar", "tools/e2e-helper/build/libs/VoiceGateE2E.jar",
                 f"relay/build/install/VoiceGate-Relay/lib/relay-{VERSION}.jar"):
         assert (project / jar).is_file(), "Build first (" + jar + ")"
@@ -1201,6 +1330,10 @@ def main():
         logs += [l for f in (ROOT / version).glob("relay-*.log") for l in f.read_text(encoding="utf-8", errors="replace").splitlines()
                  if "ERROR" in l or "Exception" in l]
         check(f"[{version}] no VoiceGate or relay errors in the logs", not logs, logs[:10])
+    return summary()
+
+
+def summary():
     failed = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
     return 1 if failed else 0
