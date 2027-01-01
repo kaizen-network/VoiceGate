@@ -18,13 +18,13 @@ class PositionCacheTest {
     void readersSeeWholeSnapshots() {
         PositionCache cache = new PositionCache();
         Map<UUID, Pose> first = new HashMap<>();
-        first.put(STEVE, new Pose(1, 2, 3, 10, 20, "world"));
-        first.put(ALEX, new Pose(4, 5, 6, 30, 40, "world"));
+        first.put(STEVE, new Pose(1, 2, 3, 10, 20));
+        first.put(ALEX, new Pose(4, 5, 6, 30, 40));
         cache.update(first);
         // Changing the caller's map afterwards must not leak into the published snapshot.
-        first.put(STEVE, new Pose(0, 0, 0, 0, 0, "nether"));
+        first.put(STEVE, new Pose(0, 0, 0, 0, 0));
 
-        Pose moved = new Pose(7, 8, 9, 50, 60, "world_nether");
+        Pose moved = new Pose(7, 8, 9, 50, 60);
         cache.update(Map.of(STEVE, moved));
 
         assertEquals(Optional.of(moved), cache.get(STEVE));
@@ -35,7 +35,7 @@ class PositionCacheTest {
     void unknownEntityIsEmpty() {
         PositionCache cache = new PositionCache();
         assertEquals(Optional.empty(), cache.get(STEVE));
-        cache.update(Map.of(ALEX, new Pose(1, 2, 3, 0, 0, "world")));
+        cache.update(Map.of(ALEX, new Pose(1, 2, 3, 0, 0)));
         assertEquals(Optional.empty(), cache.get(STEVE));
     }
 }

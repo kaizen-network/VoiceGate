@@ -6,7 +6,7 @@ import java.util.UUID;
 
 /** Player eye positions, written by the main thread every 2 ticks and read by the audio threads, which must not touch Bukkit. */
 final class PositionCache {
-    record Pose(double x, double y, double z, float yaw, float pitch, String world) { }
+    record Pose(double x, double y, double z, float yaw, float pitch) { }
 
     private volatile Map<UUID, Pose> poses = Map.of();
 

@@ -65,7 +65,7 @@ class VoiceSessionTest {
 
     private FakeVoicechat.Connection enabledSteve() {
         FakeVoicechat.Connection c = svc.join(STEVE);
-        positions.update(Map.of(STEVE, new Pose(1, 2, 3, 4, 5, "world")));
+        positions.update(Map.of(STEVE, new Pose(1, 2, 3, 4, 5)));
         sessions.enable(STEVE);
         return c;
     }
@@ -213,7 +213,7 @@ class VoiceSessionTest {
         FakeVoicechat.Connection c = svc.join(STEVE);
         c.failConnect = true;
         svc.failListenerUnregister = true;
-        positions.update(Map.of(STEVE, new Pose(1, 2, 3, 4, 5, "world")));
+        positions.update(Map.of(STEVE, new Pose(1, 2, 3, 4, 5)));
         assertThrows(IllegalStateException.class, () -> sessions.enable(STEVE));
         assertFalse(svc.senders.containsKey(STEVE));
         assertEquals(List.of(), events);
@@ -348,7 +348,7 @@ class VoiceSessionTest {
     @Test
     void entityPacketUsesCachedPosition() {
         enabledSteve();
-        positions.update(Map.of(STEVE, new Pose(1, 2, 3, 0, 0, "world"), ALEX, new Pose(10.5, 64.62, -3.25, 90, 0, "world")));
+        positions.update(Map.of(STEVE, new Pose(1, 2, 3, 0, 0), ALEX, new Pose(10.5, 64.62, -3.25, 90, 0)));
         svc.hear(STEVE, FakeVoicechat.packet(EntitySoundPacket.class, CHANNEL, ALEX, 42, OPUS,
                 Map.of("getEntityUuid", ALEX, "isWhispering", true, "getDistance", 16f)));
         assertEquals(new HeardFrame(STEVE, CHANNEL, ALEX, (byte) 0, true, 16f, 10.5, 64.62, -3.25, 42, OPUS), onlyHeard());
@@ -388,7 +388,7 @@ class VoiceSessionTest {
         enabledSteve();
         FakeVoicechat.Connection alex = svc.join(ALEX);
         sessions.enable(ALEX);
-        positions.update(Map.of(STEVE, new Pose(1.5, 2, 3, 90, -10, "world"), ALEX, new Pose(0, 0, 0, 0, 0, "world")));
+        positions.update(Map.of(STEVE, new Pose(1.5, 2, 3, 90, -10), ALEX, new Pose(0, 0, 0, 0, 0)));
         sessions.tick();
         JsonObject pose = new JsonObject();
         pose.addProperty("t", "pose");
@@ -405,7 +405,7 @@ class VoiceSessionTest {
         alex.installed = true;
         notReady.add(ALEX);
         svc.connections.remove(STEVE);
-        positions.update(Map.of(ALEX, new Pose(0, 0, 0, 0, 0, "world")));
+        positions.update(Map.of(ALEX, new Pose(0, 0, 0, 0, 0)));
         sessions.tick();
         assertEquals(List.of(), text);
         assertTrue(svc.senders.isEmpty());

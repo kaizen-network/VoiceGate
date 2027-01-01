@@ -43,8 +43,6 @@ public final class VoiceGatePlugin extends JavaPlugin implements Listener {
 
     private Settings settings;
     private Metrics metrics;
-    private RelayRouter router;
-    private Ticker ticker;
     private RelayClient relay;
     private Presence presence;
     private PositionCache positions;
@@ -58,12 +56,10 @@ public final class VoiceGatePlugin extends JavaPlugin implements Listener {
     @Override public void onEnable() {
         saveDefaultConfig();
         settings = Settings.load(getConfig());
-        router = new RelayRouter(this::onMainThread);
-        ticker = new Ticker(getLogger());
+        RelayRouter router = new RelayRouter(this::onMainThread);
         BukkitVoicechatService service = getServer().getServicesManager().load(BukkitVoicechatService.class);
         if (service != null) service.registerPlugin(new Voicechat());
         else getLogger().severe("Simple Voice Chat did not provide its API, so web voice stays off until it does and the server restarts");
-        getServer().getScheduler().runTaskTimer(this, ticker, Ticker.PERIOD, Ticker.PERIOD);
         // Registered even when not configured, so players hear that voice is unavailable instead of an unknown command.
         VoiceCommand command = new VoiceCommand(this, this::onMainThread);
         router.on("linkResult", command::onLinkResult);
@@ -102,10 +98,12 @@ public final class VoiceGatePlugin extends JavaPlugin implements Listener {
         groups.listen(router);
         sessions.onEnabled(groups::enabled);
         sessions.onDisabled(groups::disabled);
+        Ticker ticker = new Ticker(getLogger());
         ticker.add(presence::tick);
         ticker.add(this::snapshotPositions);
         ticker.add(sessions::tick);
         ticker.add(groups::tick);
+        getServer().getScheduler().runTaskTimer(this, ticker, Ticker.PERIOD, Ticker.PERIOD);
         router.onWelcome(presence::sendRoster);
         getServer().getPluginManager().registerEvents(this, this);
         relay.start();
@@ -127,14 +125,6 @@ public final class VoiceGatePlugin extends JavaPlugin implements Listener {
 
     Settings settings() {
         return settings;
-    }
-
-    RelayRouter router() {
-        return router;
-    }
-
-    Ticker ticker() {
-        return ticker;
     }
 
     /** Null while VoiceGate is not configured. */
@@ -175,7 +165,7 @@ public final class VoiceGatePlugin extends JavaPlugin implements Listener {
         Map<UUID, PositionCache.Pose> poses = new HashMap<>();
         for (Player player : getServer().getOnlinePlayers()) {
             Location eye = player.getEyeLocation();
-            poses.put(player.getUniqueId(), new PositionCache.Pose(eye.getX(), eye.getY(), eye.getZ(), eye.getYaw(), eye.getPitch(), eye.getWorld().getName()));
+            poses.put(player.getUniqueId(), new PositionCache.Pose(eye.getX(), eye.getY(), eye.getZ(), eye.getYaw(), eye.getPitch()));
         }
         positions.update(poses);
     }

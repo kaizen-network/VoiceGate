@@ -92,6 +92,6 @@ public record HeardFrame(UUID recipient, UUID channelId, UUID sender, byte kind,
     public String toString() {
         return "HeardFrame[recipient=" + recipient + ", channelId=" + channelId + ", sender=" + sender + ", kind=" + kind
                 + ", whisper=" + whisper + ", distance=" + distance + ", x=" + x + ", y=" + y + ", z=" + z
-                + ", seq=" + seq + ", opus=" + Arrays.toString(opus) + "]";
+                + ", seq=" + seq + ", opusBytes=" + opus.length + "]";
     }
 }

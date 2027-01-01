@@ -59,6 +59,6 @@ public record MicFrame(UUID player, boolean whisper, boolean end, byte[] opus) {
 
     @Override
     public String toString() {
-        return "MicFrame[player=" + player + ", whisper=" + whisper + ", end=" + end + ", opus=" + Arrays.toString(opus) + "]";
+        return "MicFrame[player=" + player + ", whisper=" + whisper + ", end=" + end + ", opusBytes=" + opus.length + "]";
     }
 }

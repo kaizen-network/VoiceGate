@@ -229,11 +229,12 @@ class FrameCodecTest {
         assertEquals(heard(new byte[] {1, 2}), heard(new byte[] {1, 2}));
         assertEquals(heard(new byte[] {1, 2}).hashCode(), heard(new byte[] {1, 2}).hashCode());
         assertFalse(heard(new byte[] {1, 2}).equals(heard(new byte[] {1, 3})));
-        assertTrue(heard(new byte[] {1, 2}).toString().contains("[1, 2]"));
+        // Audio must not end up in a log line, so the text gives the size only.
+        assertTrue(heard(new byte[] {1, 2}).toString().endsWith("opusBytes=2]"));
 
         assertEquals(new MicFrame(PLAYER, true, false, new byte[] {5}), new MicFrame(PLAYER, true, false, new byte[] {5}));
         assertEquals(new MicFrame(PLAYER, true, false, new byte[] {5}).hashCode(), new MicFrame(PLAYER, true, false, new byte[] {5}).hashCode());
         assertFalse(new MicFrame(PLAYER, true, false, new byte[] {5}).equals(new MicFrame(PLAYER, true, false, new byte[] {6})));
-        assertTrue(new MicFrame(PLAYER, true, false, new byte[] {5}).toString().contains("[5]"));
+        assertTrue(new MicFrame(PLAYER, true, false, new byte[] {5}).toString().endsWith("opusBytes=1]"));
     }
 }
