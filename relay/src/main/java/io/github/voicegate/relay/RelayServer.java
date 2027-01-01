@@ -169,15 +169,17 @@ public final class RelayServer {
         }
 
         /**
-         * A send failed. A full outgoing queue means the peer stopped reading: dropping frames would lose control messages while the session looks fine, so the session goes. The hub is told now, because a peer that does not read never answers the close frame, and Jetty's own close event can lag by the idle timeout. Any other failure is a socket already closing.
+         * A send failed. A full outgoing queue means the peer stopped reading: dropping frames would lose control messages while the session looks fine, so the session goes. The hub is told now, because a peer that does not read never answers the close frame, and Jetty's own close event can lag by the idle timeout. Any other failure is a socket already closing: that goes through the hub's queue like the close event, so what the peer sent before it left is still handled.
          */
         @Override
         public void fail(Throwable cause) {
             if (cause instanceof WritePendingException) {
                 LOG.debug("Closing a connection that stopped reading");
                 close(CLOSE_TOO_SLOW);
+                lost(this);
+            } else {
+                hubThread.execute(() -> lost(this));
             }
-            lost(this);
         }
     }
 

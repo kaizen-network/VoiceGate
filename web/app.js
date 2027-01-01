@@ -431,7 +431,7 @@ function unlink() {
     const told = Boolean(sock) && sock.readyState === WebSocket.OPEN;
     if (told) {
         sock.send(JSON.stringify({t: 'unlink'}));
-        // Kept open until the relay has answered, because it drops whatever is still waiting when a connection closes.
+        // Kept open until the relay has answered, so the page knows that the unlink arrived.
         ws = null;
     }
     store.remove('voice.token');

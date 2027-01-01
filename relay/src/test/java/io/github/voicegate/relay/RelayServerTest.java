@@ -268,8 +268,10 @@ class RelayServerTest {
         page.send(hello);
         page.await("linked");
 
-        // A tab that is closed right after the tap: the close is there before the hub gets to the unlink.
+        // A tab that is closed right after the tap: the close is there before the hub gets to the unlink. Ahead of the unlink waits something for the page, as there usually is while voice is on, and sending it to the closed page fails.
         CountDownLatch release = stallHub();
+        backend.send("{\"t\":\"pose\",\"uuid\":\"" + STEVE + "\",\"x\":1,\"y\":2,\"z\":3,\"yaw\":0,\"pitch\":0}");
+        Thread.sleep(200);
         page.send("{\"t\":\"unlink\"}");
         page.close();
         page.closeCode();
