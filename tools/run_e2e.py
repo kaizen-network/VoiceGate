@@ -43,6 +43,7 @@ PAIRS = {
 }
 VELOCITY = ("3.5.1", 615)
 VIA = "5.12.1"
+PLACEHOLDER_API = "2.12.3"
 # The bots speak 1.21.11 (the newest version minecraft-protocol knows well); 26.3 servers get ViaVersion and ViaBackwards for them.
 CLIENT_VERSION = "1.21.11"
 LINKED_TEXT = "Your browser is connected to voice chat"
@@ -271,6 +272,8 @@ def prepare_paper(version, name, plugins):
     # Bench servers are not real ones, so they stay out of every plugin's statistics.
     write(folder / "plugins" / "bStats" / "config.yml", "enabled: false\n")
     write(folder / "plugins" / "voicechat" / "voicechat-server.properties", f"port={VOICE_PORTS[name]}\nbind_address=127.0.0.1\n")
+    # Simple Voice Chat's placeholders are empty until the owner gives them a text.
+    write(folder / "plugins" / "voicechat" / "translations.properties", "placeholder_api_voicechat_installed=true\nplaceholder_api_voicechat_disabled=true\n")
     write(folder / "plugins" / "VoiceGate" / "config.yml", "\n".join([
         f'relay-url: "ws://127.0.0.1:{RELAY_PORT}/backend"', f'server-name: "{name}"', f'secret: "{BACKEND_SECRET}"',
         'page-url: "http://127.0.0.1:%d"' % RELAY_PORT]) + "\n")
@@ -337,7 +340,9 @@ class Bench:
         if pair["via"]:
             plugins += [modrinth("viaversion", VIA, "paper"), modrinth("viabackwards", VIA, "paper")]
         self.dir.mkdir(parents=True, exist_ok=True)
-        folders = {name: prepare_paper(self.version, name, plugins) for name in PORTS}
+        # Only on s1, so s2 shows that the plugin also runs without it.
+        placeholder_api = modrinth("placeholderapi", PLACEHOLDER_API, "paper")
+        folders = {name: prepare_paper(self.version, name, plugins + [placeholder_api] * (name == "s1")) for name in PORTS}
         proxy_dir = prepare_proxy(self.version)
         if not self.start_relay():
             return check(f"[{self.version}] relay starts", False, self.relay.text()[-1500:])
@@ -391,6 +396,14 @@ def helper(server, command, pattern, timeout=15):
     mark = server.mark()
     server.command("vgh " + command)
     return server.wait_for(pattern, timeout, mark)
+
+
+def placeholders(server, player):
+    """What PlaceholderAPI fills in for this player: on the voice page, has the mod, deafened."""
+    mark = server.mark()
+    server.command(f"papi parse {player} [%voicegate_connected%,%voicechat_installed%,%voicechat_disabled%]")
+    found = server.wait_for(r"\[(\w*|%\w+%),(\w*|%\w+%),(\w*|%\w+%)\]", 15, mark)
+    return found and found.groups()
 
 
 def code_for(web, s, start=0, timeout=10):
@@ -491,6 +504,9 @@ def scenarios(bench):
         check(p + "6b hidden: Simple Voice Chat is told about a hidden web player only once they show up",
               while_hidden and "disabled=false" in while_hidden.group(0) and shown and "connected=true disabled=true" in shown.group(0),
               (while_hidden and while_hidden.group(0), shown and shown.group(0)))
+        page, other = placeholders(s1, listener), placeholders(s1, speaker)
+        check(p + "6d placeholder: a web player counts as connected, and as deafened through Simple Voice Chat's own placeholder",
+              page == ("true", "", "true") and other == ("false", "", ""), (page, other))
         web.send(s="a", op="send", msg={"t": "deafen", "on": False})
         s1.command(f"minecraft:gamemode spectator {speaker}")
         time.sleep(0.5)

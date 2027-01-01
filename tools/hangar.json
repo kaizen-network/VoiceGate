@@ -9,7 +9,8 @@
       "dependencies": [
         { "name": "Simple Voice Chat", "url": "https://modrinth.com/plugin/simple-voice-chat", "required": true },
         { "name": "Floodgate", "url": "https://modrinth.com/plugin/floodgate", "required": false },
-        { "name": "ViaVersion", "url": "https://modrinth.com/plugin/viaversion", "required": false }
+        { "name": "ViaVersion", "url": "https://modrinth.com/plugin/viaversion", "required": false },
+        { "name": "PlaceholderAPI", "url": "https://modrinth.com/plugin/placeholderapi", "required": false }
       ]
     }
   ]

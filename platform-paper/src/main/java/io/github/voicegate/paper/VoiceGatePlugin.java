@@ -48,7 +48,8 @@ public final class VoiceGatePlugin extends JavaPlugin implements Listener {
     private RelayClient relay;
     private Presence presence;
     private PositionCache positions;
-    private VoiceSessions sessions;
+    /** Null while VoiceGate is not configured. Volatile because placeholders are read from any thread. */
+    private volatile VoiceSessions sessions;
     private GroupBridge groups;
     private volatile VoicechatServerApi voicechat;
     private final AtomicBoolean groupsChangeScheduled = new AtomicBoolean();
@@ -72,6 +73,10 @@ public final class VoiceGatePlugin extends JavaPlugin implements Listener {
         } catch (RuntimeException | LinkageError e) {
             // Paper disables a plugin whose onEnable throws, which would turn web voice off.
             getLogger().warning("Could not start bStats: " + e);
+        }
+        // Also when not configured, so the placeholder reads false instead of showing up as typed.
+        if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            new Placeholders(getPluginMeta().getVersion(), this::inWebVoice).register();
         }
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
                 event -> event.registrar().register(settings.command(), "Join voice chat from a browser", settings.aliases(), command));
@@ -145,6 +150,11 @@ public final class VoiceGatePlugin extends JavaPlugin implements Listener {
     /** Null until Simple Voice Chat has started its server. */
     VoicechatServerApi voicechat() {
         return voicechat;
+    }
+
+    private boolean inWebVoice(UUID uuid) {
+        VoiceSessions sessions = this.sessions;
+        return sessions != null && sessions.active(uuid);
     }
 
     private boolean canListen(UUID uuid) {

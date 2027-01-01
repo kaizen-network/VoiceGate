@@ -12,6 +12,7 @@ First release: a relay that serves the voice page, and a plugin for Paper.
 - Mute, deafen, automatic or push-to-talk on a computer, a choice of microphone and speaker, and a volume for everyone and for each player.
 - A floating window on phones and tablets that keeps voice running over the game. It shows the code, who is talking, and problems, and its play and pause button mutes.
 - Vanished players and spectators nearby are not heard or named, and a vanished player who uses the page is not announced to anyone.
+- `%voicegate_connected%` for PlaceholderAPI, so nametags and tab lists can show who uses voice from a browser.
 
 ### Linking
 

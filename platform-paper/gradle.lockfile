@@ -25,6 +25,7 @@ jakarta.interceptor:jakarta.interceptor-api:2.1.0=testRuntimeClasspath
 jakarta.servlet:jakarta.servlet-api:6.0.0=testRuntimeClasspath
 jakarta.transaction:jakarta.transaction-api:2.0.1=testRuntimeClasspath
 javax.inject:javax.inject:1=compileClasspath,testCompileClasspath,testRuntimeClasspath
+me.clip:placeholderapi:2.12.3=compileClasspath,testCompileClasspath,testRuntimeClasspath
 net.kyori:adventure-api:4.26.1=compileClasspath,testCompileClasspath,testRuntimeClasspath
 net.kyori:adventure-bom:4.26.1=compileClasspath,testCompileClasspath,testRuntimeClasspath
 net.kyori:adventure-key:4.26.1=compileClasspath,testCompileClasspath,testRuntimeClasspath

@@ -26,7 +26,7 @@ VoiceGate sends anonymous usage statistics to bStats, with no player names or IP
 - Simple Voice Chat 2.6.11 or newer on the same server.
 - For the relay: a domain, and a Linux server with Docker, or any machine with Java 21 or newer.
 - For players: Chrome, Edge, or another Chromium browser on Android or a computer. iPhone and iPad are not supported.
-- Optional: Floodgate for the Bedrock form, and ViaVersion to recognize older Java clients.
+- Optional: Floodgate for the Bedrock form, ViaVersion to recognize older Java clients, and PlaceholderAPI for the `%voicegate_connected%` placeholder.
 
 See [compatibility](https://kaizenmc.id/software/voicegate/compatibility) for tested versions and limits.
 

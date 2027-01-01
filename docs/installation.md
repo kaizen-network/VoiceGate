@@ -13,7 +13,7 @@ order: 2
 | Plugin | Paper or Purpur 1.21.11 or newer, Java 21 or newer (Minecraft 26.1 and newer need Java 25), Simple Voice Chat 2.6.11 or newer |
 | Relay | A domain or subdomain with HTTPS, and Docker or Java 21 or newer. About 640 MB of memory. |
 
-Floodgate and ViaVersion are optional. With Floodgate, Bedrock players get a form for the code. With ViaVersion, the plugin can tell which Java players are too old for the dialog box and shows them a chat message instead.
+Floodgate, ViaVersion, and PlaceholderAPI are optional. With Floodgate, Bedrock players get a form for the code. With ViaVersion, the plugin can tell which Java players are too old for the dialog box and shows them a chat message instead. With PlaceholderAPI, other plugins can show [who uses voice from a browser](commands.md#placeholder).
 
 The relay does not have to run next to a game server. It only has to be reachable over HTTPS, by players and by your game servers.
 

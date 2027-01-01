@@ -1,6 +1,6 @@
 ---
 title: Commands and permissions
-description: The player command and the Simple Voice Chat permissions that count for browser players.
+description: The player command, the Simple Voice Chat permissions that count for browser players, and the placeholder.
 order: 5
 ---
 
@@ -27,3 +27,13 @@ Browser players follow Simple Voice Chat's own permissions, so there is nothing 
 | `voicechat.listen` | everyone | Hearing others |
 | `voicechat.speak` | everyone | Talking |
 | `voicechat.groups` | everyone | Joining and creating groups on the page |
+
+## Placeholder
+
+With [PlaceholderAPI](https://modrinth.com/plugin/placeholderapi) installed, nametags, tab lists, and scripts can show who uses voice from a browser.
+
+| Placeholder | Value |
+| --- | --- |
+| `%voicegate_connected%` | `true` while the player is in voice chat through the page, otherwise `false` |
+
+Simple Voice Chat has its own placeholders, which stay empty until you give them a text in `plugins/voicechat/translations.properties`. `%voicechat_installed%` only shows its text for players with the mod, so use it together with `%voicegate_connected%` to find everyone who has voice chat. `%voicechat_disabled%` also works for browser players, and shows its text while they are deafened.

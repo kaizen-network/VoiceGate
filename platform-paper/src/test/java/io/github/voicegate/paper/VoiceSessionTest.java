@@ -111,6 +111,17 @@ class VoiceSessionTest {
     }
 
     @Test
+    void activeFromEnableToDisable() {
+        svc.join(STEVE);
+        assertFalse(sessions.active(STEVE));
+        enabledSteve();
+        assertTrue(sessions.active(STEVE));
+        assertFalse(sessions.active(ALEX));
+        sessions.disable(STEVE);
+        assertFalse(sessions.active(STEVE));
+    }
+
+    @Test
     void enableTwiceRegistersOnce() {
         enabledSteve();
         sessions.enable(STEVE);

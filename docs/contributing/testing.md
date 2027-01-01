@@ -35,6 +35,8 @@ It builds VoiceGate, the relay and the bench helper first (`--no-build` skips th
 | 1.21.11 | 2.6.11 | |
 | 26.3 | 2.6.27 | ViaVersion and ViaBackwards, because the bots speak 1.21.11 |
 
+PlaceholderAPI is installed on the first server only, so the second one shows that VoiceGate runs without it.
+
 Options:
 
 - `--pairs 1.21.11` runs one pair only.
@@ -50,7 +52,7 @@ Options:
 3. `web_to_game`: the page sends Opus; Simple Voice Chat gets microphone packets from the bot.
 4. `server_switch`: the bot moves to the second server; audio works there without a new code.
 5. `relay_restart`: the relay is killed and started again; the page resumes with its token and audio is back within 20 seconds.
-6. `hidden`: a hidden speaker is neither heard nor named, and Simple Voice Chat is not told about a hidden web player until they show up. Runs right after linking.
+6. `hidden`: a hidden speaker is neither heard nor named, and Simple Voice Chat is not told about a hidden web player until they show up. Also reads `%voicegate_connected%` through PlaceholderAPI. Runs right after linking.
 7. `unlink`: `/voice unlink` sends the page back to a code, and its old token no longer works.
 
 ### Files

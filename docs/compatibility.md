@@ -38,6 +38,7 @@ The automated checks run behind Velocity 3.5.1, with the servers and the plugin 
 
 | Plugin | Notes |
 | --- | --- |
+| PlaceholderAPI | Optional. Adds `%voicegate_connected%`, see [the placeholder](commands.md#placeholder). |
 | Vanish plugins | Work if they hide players with Bukkit's `hidePlayer`, which the usual ones do |
 | Plugins that play sound through Simple Voice Chat | Sound at a place, or from a player, is heard in the right direction. Sound attached to something else, such as a mob, is heard everywhere at full volume on the page. |
 | Command blockers and tab-complete filters | Allow `/voice` and `/vc` |

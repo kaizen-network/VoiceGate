@@ -199,6 +199,11 @@ final class VoiceSessions {
         if (connection != null) announce(session, connection);
     }
 
+    /** Whether this player is in voice through the page. Any thread. */
+    boolean active(UUID player) {
+        return sessions.containsKey(player);
+    }
+
     boolean deafened(UUID player) {
         VoiceSession session = sessions.get(player);
         return session != null && session.deafened;

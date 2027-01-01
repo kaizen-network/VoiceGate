@@ -5,6 +5,7 @@ plugins {
 
 // The oldest supported Paper API, so the plugin runs on 1.21.11 and every newer Paper.
 val paperApi = "io.papermc.paper:paper-api:1.21.11-R0.1-20260511.115010-91"
+val placeholderApi = "me.clip:placeholderapi:2.12.3"
 
 repositories {
     // Each repository serves only the groups it is used for.
@@ -18,6 +19,7 @@ repositories {
     maven("https://maven.maxhenkel.de/repository/public") { content { includeGroup("de.maxhenkel.voicechat") } }
     maven("https://repo.opencollab.dev/main/") { content { includeGroupAndSubgroups("org.geysermc") } }
     maven("https://repo.viaversion.com") { content { includeGroup("com.viaversion") } }
+    maven("https://repo.extendedclip.com/releases/") { content { includeGroup("me.clip") } }
 }
 
 dependencies {
@@ -30,8 +32,10 @@ dependencies {
     compileOnly("org.geysermc.floodgate:api:2.2.5-20260917.145236-21") { isTransitive = false }
     compileOnly("org.geysermc.cumulus:cumulus:1.1.2") { isTransitive = false }
     compileOnly("com.viaversion:viaversion-api:5.12.1") { isTransitive = false }
+    compileOnly(placeholderApi) { isTransitive = false }
     testImplementation(paperApi)
     testImplementation("de.maxhenkel.voicechat:voicechat-api:2.6.0")
+    testImplementation(placeholderApi) { isTransitive = false }
     testImplementation(project(":relay"))
 }
 
