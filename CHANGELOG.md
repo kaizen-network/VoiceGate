@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 1.0.0 (2027-01-02)
 
 First release: a relay that serves the voice page, and a plugin for Paper.
 
