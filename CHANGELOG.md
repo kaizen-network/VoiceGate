@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.1 (unreleased)
+## 1.0.1 (2027-01-02)
 
 Fixes after a review of 1.0.0. They are in the relay and the page, so only the relay needs the update. The plugin works the same as before.
 
