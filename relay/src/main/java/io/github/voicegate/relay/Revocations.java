@@ -26,10 +26,15 @@ public final class Revocations {
     private final Path file;
     private final Clock clock;
     private final Map<UUID, Long> revokedAt = new HashMap<>();
+    // Its own name for every relay, so two that share the folder during an update never write the same temporary file.
+    private final Path temporary;
+    /** True while the last save failed. */
+    private boolean unsaved;
 
     public Revocations(Path file, Clock clock) throws IOException {
         this.file = file;
         this.clock = clock;
+        this.temporary = file.resolveSibling(file.getFileName() + "." + UUID.randomUUID() + ".tmp");
         int skipped = load();
         if (skipped > 0) LOG.warn("Skipped {} damaged lines in {}", skipped, file);
         prune();
@@ -53,11 +58,16 @@ public final class Revocations {
     }
 
     boolean isRevoked(UUID player, long issuedAt) {
-        try {
-            // Asked only for a page that comes back with a valid token, so reading the small file each time is fine.
-            load();
-        } catch (IOException e) {
-            LOG.warn("Could not read {}: {}", file, e.toString());
+        // Asked only for a page that comes back with a valid token, so reading the small file each time is fine.
+        if (unsaved) {
+            // Saving reads the file too.
+            save();
+        } else {
+            try {
+                load();
+            } catch (IOException e) {
+                LOG.warn("Could not read {}: {}", file, e.toString());
+            }
         }
         Long at = revokedAt.get(player);
         return at != null && issuedAt <= at;
@@ -66,17 +76,29 @@ public final class Revocations {
     /** Voids the player's tokens issued at or before {@code at}. */
     void revoke(UUID player, long at) {
         revokedAt.merge(player, at, Math::max);
+        save();
+    }
+
+    /** Writes every mark to the file. If that fails, the marks still count while the relay runs, and the next use tries again. */
+    private void save() {
         try {
             // What another relay wrote is kept.
             load();
             prune();
             List<String> lines = revokedAt.entrySet().stream().map(e -> e.getKey() + " " + e.getValue()).toList();
-            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.write(tmp, lines, StandardCharsets.UTF_8);
-            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Files.write(temporary, lines, StandardCharsets.UTF_8);
+            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            if (unsaved) LOG.info("Saved {} again", file);
+            unsaved = false;
         } catch (IOException e) {
-            // Still enforced until the relay restarts.
-            LOG.warn("Could not save {}: {}", file, e.toString());
+            // Once per outage, not for every page that comes back.
+            if (!unsaved) LOG.warn("Could not save {}. Unlinks since the last save are lost if the relay restarts before this works again: {}", file, e.toString());
+            unsaved = true;
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException ignored) {
+                // Nothing more to do about it here.
+            }
         }
     }
 

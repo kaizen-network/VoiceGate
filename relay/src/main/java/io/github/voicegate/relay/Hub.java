@@ -111,6 +111,8 @@ public final class Hub {
                 if (s.player != null) revocations.revoke(s.player, clock.nowMillis());
                 unbind(s);
                 codes.dropSession(link.id());
+                // The page closes only after this, because whatever is still waiting when a connection closes is dropped.
+                link.sendText(msg("unlinked").toString());
             }
             case "deafen", "group" -> toBackend(s, msg);
             default -> { }

@@ -1,5 +1,5 @@
 // Audio engine: microphone to Opus frames on the socket, heard frames to the speakers, and the floating window.
-// app.js calls init(ui) once on load, prepare() from a start tap, start(ws, ui) when voice is ready, stop() when it is not, and release() when the microphone is no longer wanted (unlink, replaced). Page controls call setMuted, setDeafened, setMode, setTalkHeld, setVolume (one speaker) and setOutputVolume (everything).
+// app.js calls init(ui) once on load, prepare() from a start tap, start(ws) when voice is ready, stop() when it is not, and release() when the microphone is no longer wanted (unlink, replaced). Page controls call setMuted, setDeafened, setMode, setTalkHeld, setVolume (one speaker) and setOutputVolume (everything).
 import * as playback from './playback.js';
 import * as pip from './pip.js';
 
@@ -116,8 +116,7 @@ export async function prepare() {
     }
 }
 
-export function start(socket, pageUi) {
-    ui = pageUi;
+export function start(socket) {
     ws = socket;
     context();
     ctx.resume().catch(() => { });

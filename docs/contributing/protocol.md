@@ -31,14 +31,15 @@ Both sides send `v` in their `hello`. It is `Protocol.VERSION`, and the relay cl
 | --- | --- |
 | `hello` (`v`, `lang`, `token`) | First message. `token` only if the browser was linked before. |
 | `newCode` | The code expired |
-| `unlink` | Forget this browser |
+| `unlink` | Forget this browser. The page keeps the connection open until the relay answers `unlinked`. |
 | `deafen`, `group` | As above, without `uuid`: the relay fills in the linked player |
 | `ping` | Is the connection still alive? The relay answers `pong`. |
 
 | From the relay | Meaning |
 | --- | --- |
-| `code` (`code`, `expiresAt`) | Not linked: show this code |
+| `code` (`code`, `expiresAt`) | Not linked: show this code. After `linked` on the same connection it means the player typed `/voice unlink`, and the page goes back to its start screen. |
 | `linked` (`uuid`, `name`, `token`) | Linked to this player |
+| `unlinked` | Answer to `unlink`: the token no longer works |
 | `status` (`state`, `server`, `name`) | `waiting` (not online), `ready`, `mod`, or `replaced` |
 | `pose`, `names`, `vstate`, `groupResult` | From the game server, without `uuid` |
 

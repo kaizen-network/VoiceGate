@@ -421,6 +421,37 @@ class HubTest {
     }
 
     @Test
+    void pageUnlinkIsAnswered() {
+        presence(backend("survival"), STEVE, "ready");
+        FakeBrowser page = resumed("b1", STEVE);
+        hub.onBrowserText(page, json("{\"t\":\"unlink\"}"));
+        // The page keeps its connection open until this arrives, so the unlink cannot get lost behind a close.
+        assertEquals("unlinked", page.last().get("t").getAsString());
+    }
+
+    @Test
+    void unlinkThatCouldNotBeSavedIsSavedLater() throws IOException {
+        // The folder is missing, so nothing can be written yet.
+        Path file = dir.resolve("data").resolve("revoked.txt");
+        hub = new Hub(new LinkCodes(clock, new Random(42)), tokens, new Revocations(file, clock), clock);
+        presence(backend("survival"), STEVE, "ready");
+        FakeBrowser page = resumed("b1", STEVE);
+        String token = page.sent("linked").getFirst().get("token").getAsString();
+        hub.onBrowserText(page, json("{\"t\":\"unlink\"}"));
+        String hello = "{\"t\":\"hello\",\"v\":1,\"token\":\"" + token + "\"}";
+        FakeBrowser copy = new FakeBrowser("b2");
+        hub.onBrowserText(copy, json(hello));
+        assertTrue(copy.sent("linked").isEmpty(), "held in memory meanwhile");
+
+        Files.createDirectories(file.getParent());
+        hub.onBrowserText(new FakeBrowser("b3"), json(hello));
+        hub = new Hub(new LinkCodes(clock, new Random(42)), tokens, new Revocations(file, clock), clock);
+        FakeBrowser later = new FakeBrowser("b4");
+        hub.onBrowserText(later, json(hello));
+        assertTrue(later.sent("linked").isEmpty(), "saved once the folder could be written, so it holds after a restart");
+    }
+
+    @Test
     void unlinkFromTheGameCutsOffThePage() throws IOException {
         FakeBackend a = backend("survival");
         FakeBackend b = backend("creative");

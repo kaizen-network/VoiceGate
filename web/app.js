@@ -14,6 +14,7 @@ const isPhone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || match
 // Two missed answers count as a dead connection, so it takes 8 to 12 seconds to notice.
 const PING_EVERY = 4000;
 const MAX_UNANSWERED = 2;
+const UNLINK_TIMEOUT = 5000;
 
 // Storage can throw in private windows or with site data blocked; the page then simply forgets.
 const store = {
@@ -47,6 +48,8 @@ const st = {
     volume: storedFactor(store.get('voice.volume')),
     recent: [],
     micDeviceError: false,
+    // The page forgot its link, but the relay did not say that it did too.
+    unlinkUnsure: false,
 };
 // pip is null until the browser has answered.
 let caps = {opus: true, pip: null};
@@ -59,6 +62,8 @@ let audioOn = false;
 let token = null;
 // What the player last chose here, or null to follow the game server. A new server or a reconnect starts out not deafened.
 let deafenChoice = null;
+// Whether the relay linked this page on the connection it has now. A code that comes after that means the player unlinked it in the game.
+let linkedHere = false;
 let unanswered = 0;
 let codeAsked = false;
 let groupTimer = null;
@@ -152,6 +157,7 @@ function connect() {
     sock.binaryType = 'arraybuffer';
     ws = sock;
     unanswered = 0;
+    linkedHere = false;
     sock.onopen = () => {
         if (ws !== sock) return;
         const hello = {t: 'hello', v: 1, lang: st.lang};
@@ -213,6 +219,11 @@ function onMessage(msg) {
             // No longer linked: the token was refused, or the player unlinked this page from the game.
             if (token && store.get('voice.token') === token) store.remove('voice.token');
             token = null;
+            if (linkedHere) {
+                // The microphone goes as well, and only a tap on Start opens it again.
+                leave();
+                break;
+            }
             forget();
             st.code = String(msg.code ?? '');
             codeAsked = false;
@@ -224,6 +235,7 @@ function onMessage(msg) {
             show('code');
             break;
         case 'linked':
+            linkedHere = true;
             if (typeof msg.token === 'string') {
                 token = msg.token;
                 store.set('voice.token', token);
@@ -293,7 +305,7 @@ function onStatus(state, server) {
     if (!screen) return;
     if (screen === 'live' && !audioOn) {
         audioOn = true;
-        audio.start(ws, ui);
+        audio.start(ws);
     } else if (screen !== 'live') {
         stopAudio();
     }
@@ -342,6 +354,17 @@ function hangUp() {
     stopAudio();
 }
 
+/** Back to the start screen with nothing left running: no connection, no microphone, and nothing of the player. */
+function leave() {
+    hangUp();
+    audio.release();
+    // The floating window would have nothing left to show.
+    if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => { });
+    forget();
+    Object.assign(st, {code: null, connecting: false, reconnecting: false, micDeviceError: false});
+    show('start');
+}
+
 /* Actions */
 
 // Read ahead of the tap, because the floating window must be requested inside the tap without awaiting anything first.
@@ -365,6 +388,7 @@ function begin() {
     pipFromTap();
     st.connecting = true;
     st.micBlocked = false;
+    st.unlinkUnsure = false;
     token = store.get('voice.token');
     render();
     prepareAndConnect();
@@ -403,14 +427,42 @@ function setDeafened(on) {
 }
 
 function unlink() {
-    send({t: 'unlink'});
+    const sock = ws;
+    const told = Boolean(sock) && sock.readyState === WebSocket.OPEN;
+    if (told) {
+        sock.send(JSON.stringify({t: 'unlink'}));
+        // Kept open until the relay has answered, because it drops whatever is still waiting when a connection closes.
+        ws = null;
+    }
     store.remove('voice.token');
     token = null;
-    hangUp();
-    audio.release();
-    forget();
-    Object.assign(st, {code: null, connecting: false, reconnecting: false, micDeviceError: false});
-    show('start');
+    leave();
+    // The token is gone from this browser either way. Only the relay can refuse a copy of it, so without its answer the player is told how to make sure.
+    const answered = (yes) => {
+        // Not for a player who has tapped Start again meanwhile: the new link voids every older token anyway.
+        if (started || st.connecting) return;
+        st.unlinkUnsure = !yes;
+        render();
+    };
+    if (!told) {
+        answered(false);
+        return;
+    }
+    const finish = (yes) => {
+        clearTimeout(timer);
+        sock.onmessage = null;
+        sock.onclose = null;
+        sock.close(1000);
+        answered(yes);
+    };
+    const timer = setTimeout(finish, UNLINK_TIMEOUT, false);
+    sock.onmessage = (event) => {
+        if (typeof event.data !== 'string') return;
+        try {
+            if (JSON.parse(event.data).t === 'unlinked') finish(true);
+        } catch { }
+    };
+    sock.onclose = () => finish(false);
 }
 
 function setMode(mode) {
@@ -519,6 +571,8 @@ function render() {
     $('notice-mic').hidden = !(micWanted && st.micBlocked);
     $('notice-mic-device').hidden = !(micWanted && st.micDeviceError);
     $('notice-reconnect').hidden = !st.reconnecting;
+    $('notice-unlink').hidden = !st.unlinkUnsure;
+    setText($('notice-unlink'), t('noticeUnlink', {command: '/' + st.command}));
     $('mic-retry').hidden = !(micWanted && hasMic && (st.micBlocked || st.micDeviceError));
     setText($('unsupported-title'), t(isSecureContext ? 'unsupportedTitle' : 'insecureTitle'));
     setText($('unsupported-body'), t(isSecureContext ? 'unsupportedBody' : 'insecureBody'));

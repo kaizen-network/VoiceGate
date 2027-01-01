@@ -36,6 +36,7 @@
   "noticeMic": "The microphone is blocked, so others cannot hear you. Allow it in your browser settings, then tap Try again.",
   "micRetry": "Try again",
   "noticeReconnect": "Connection lost. Reconnecting…",
+  "noticeUnlink": "This browser is unlinked, but the server did not confirm it. To be sure, also type {command} unlink in Minecraft.",
   "noticeMicDevice": "The microphone could not be used, so others cannot hear you. Try again, or pick another one under Devices.",
   "liveTitle": "Voice is on",
   "liveMuted": "You are muted",

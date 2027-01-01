@@ -36,6 +36,7 @@
   "noticeMic": "Mikrofon diblokir, jadi orang lain tidak bisa mendengarmu. Izinkan di pengaturan browser, lalu ketuk Coba lagi.",
   "micRetry": "Coba lagi",
   "noticeReconnect": "Koneksi terputus. Menyambung ulang…",
+  "noticeUnlink": "Browser ini sudah diputus, tapi server belum memastikannya. Supaya pasti, ketik juga {command} unlink di Minecraft.",
   "noticeMicDevice": "Mikrofon tidak bisa dipakai, jadi orang lain tidak bisa mendengarmu. Coba lagi, atau pilih yang lain di bagian Perangkat.",
   "liveTitle": "Suara menyala",
   "liveMuted": "Mikrofonmu mati",

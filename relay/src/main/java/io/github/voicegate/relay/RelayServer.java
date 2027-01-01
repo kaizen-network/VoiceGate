@@ -410,7 +410,8 @@ public final class RelayServer {
         });
         ws.onClose(ctx -> {
             L link = links.remove(ctx.sessionId());
-            if (link != null) lost(link);
+            // Through the hub's queue, so what the peer sent before it closed is still handled: a page may unlink and leave at once.
+            if (link != null) hubThread.execute(() -> lost(link));
         });
         ws.onError(ctx -> LOG.debug("WebSocket error: {}", ctx.error() == null ? "unknown" : ctx.error().getClass().getSimpleName()));
     }

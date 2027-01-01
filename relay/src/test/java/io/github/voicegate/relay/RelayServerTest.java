@@ -237,6 +237,29 @@ class RelayServerTest {
     }
 
     @Test
+    void unlinkSentRightBeforeTheCloseStillCounts() throws Exception {
+        start();
+        Client backend = backend();
+        backend.send("{\"t\":\"presence\",\"uuid\":\"" + STEVE + "\",\"name\":\"Steve\",\"state\":\"ready\"}");
+        String hello = "{\"t\":\"hello\",\"v\":1,\"token\":\"" + tokens.issue(STEVE) + "\"}";
+        Client page = connect("/ws");
+        page.send(hello);
+        page.await("linked");
+
+        // A tab that is closed right after the tap: the close is there before the hub gets to the unlink.
+        CountDownLatch release = stallHub();
+        page.send("{\"t\":\"unlink\"}");
+        page.close();
+        page.closeCode();
+        Thread.sleep(300);
+        release.countDown();
+
+        Client copy = connect("/ws");
+        copy.send(hello);
+        assertNotNull(copy.await("code"), "the token no longer works");
+    }
+
+    @Test
     void backendWithoutValidHelloCloses4001() throws Exception {
         start(RelayServer.Brand.fromEnv(Map.of()), Duration.ofMillis(300));
         assertEquals(4001, connect("/backend").closeCode());
