@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.0.1 (unreleased)
+
+Fixes after a review of 1.0.0. They are in the relay and the page, so only the relay needs the update. The plugin works the same as before.
+
+### Fixed
+
+- An unlink on the page no longer gets lost. The page waits for the relay's answer before it closes the connection, and the relay still handles what a page sent right before it closed. Before, the relay could miss the unlink, and a copy of that browser's token would still have worked.
+- Without a connection or an answer, the page says that only this browser forgot the link, and to type `/voice unlink` in the game.
+- After `/voice unlink`, the page goes back to its start screen, lets go of the microphone, and closes the floating window. Before, it showed a new code and kept the microphone open.
+- An unlink that the relay could not write to its file is written at the next chance. Before, it was gone after a relay restart.
+- Link codes use the digits 0 to 9 wherever the relay runs. On a machine set to Arabic, Persian, or Bengali they came out in that language's digits, and no code worked.
+- A game server with more than about 700 players online no longer loses its connection to the relay.
+- Two relays that share a data folder during an update no longer write the same temporary file.
+
+### For developers
+
+- `./gradlew` runs right after a clone on Linux and macOS.
+- `python tools/run_e2e.py --page-states` runs the page against a scripted relay, without a game server.
+- The text form of a voice frame gives the size of its audio, not the bytes. Nothing logged it.
+
 ## 1.0.0 (2027-01-02)
 
 First release: a relay that serves the voice page, and a plugin for Paper.
