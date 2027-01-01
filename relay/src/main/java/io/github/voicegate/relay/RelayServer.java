@@ -62,6 +62,8 @@ public final class RelayServer {
     private static final int BACKEND_PENDING = 4096;
     // Pages only send short control messages; the larger limit is for a game server's roster.
     private static final int BROWSER_MAX_TEXT = 4096;
+    // A roster names everyone on a game server in one message, about 90 bytes a player. 64 KiB held some 700.
+    private static final int BACKEND_MAX_TEXT = 1024 * 1024;
     private static final int LOGGED_REJECTS = 5;
     private static final long COUNTS_EVERY_MINUTES = 5;
     private static final Pattern IPV6 = Pattern.compile("[0-9a-fA-F.]*:[0-9a-fA-F:.]*");
@@ -504,6 +506,8 @@ public final class RelayServer {
             LOG.info("Game server {} connected", server);
         }
         link.server = server;
+        // Only now: anyone can reach this endpoint, and until here a small message is all it has to read.
+        link.ctx.session.setMaxTextMessageSize(BACKEND_MAX_TEXT);
         hub.onBackendHello(link);
     }
 

@@ -237,6 +237,28 @@ class RelayServerTest {
     }
 
     @Test
+    void rosterOfAVeryLargeServerArrives() throws Exception {
+        start();
+        StringBuilder roster = new StringBuilder("{\"t\":\"roster\",\"players\":[");
+        for (int i = 0; i < 3000; i++) {
+            roster.append(i == 0 ? "" : ",").append("{\"uuid\":\"").append(new UUID(0, 100 + i))
+                    .append("\",\"name\":\"Player_Name_").append(1000 + i).append("\",\"state\":\"ready\"}");
+        }
+        roster.append("]}");
+        assertTrue(roster.length() > 4 * 64 * 1024);
+
+        // Anyone can reach this endpoint, so before a valid hello only a small message is read. Just over the limit, so all of it is sent before the relay hangs up.
+        Client stranger = connect("/backend");
+        stranger.send("{\"t\":\"hello\",\"pad\":\"" + "x".repeat(66 * 1024) + "\"}");
+        assertEquals(1009, stranger.closeCode());
+
+        Client backend = backend();
+        backend.send(roster.toString());
+        // Sent for every ready player without a page, so it shows that the whole list was read.
+        assertNotNull(backend.await("disable").get("uuid"));
+    }
+
+    @Test
     void unlinkSentRightBeforeTheCloseStillCounts() throws Exception {
         start();
         Client backend = backend();
