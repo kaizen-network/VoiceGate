@@ -1011,6 +1011,8 @@ def page_states(pw, browser, p, shots):
     page, sent = open_with(linked(conns))
     until(page, "!document.getElementById('screen-live').hidden", 5)
     window = bool(page.evaluate("document.pictureInPictureEnabled")) and open_pip(page)
+    if not window:
+        print("  no floating window in this Chrome, closing it not checked", flush=True)
     say(conns[0], t="code", code="654321")
     check(p + "an unlink from the game sends the page back to Start, lets go of the microphone and closes the floating window", until(
         page, "!document.getElementById('screen-start').hidden", 3) and not page.evaluate(mic_live) and page.evaluate(token_kept) is None
