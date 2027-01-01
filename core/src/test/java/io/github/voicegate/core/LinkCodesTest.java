@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 import java.util.UUID;
 
@@ -137,6 +138,18 @@ class LinkCodesTest {
         LinkCodes seeded = codes();
         for (int i = 0; i < 1000; i++) {
             assertTrue(seeded.create("s" + i).matches("\\d{6}"));
+        }
+    }
+
+    @Test
+    void codesUseTheSameDigitsInEveryLocale() {
+        Locale before = Locale.getDefault();
+        try {
+            // Arabic has digits of its own, which the game does not take as a code.
+            Locale.setDefault(Locale.forLanguageTag("ar-EG"));
+            assertEquals("000007", new LinkCodes(clock, fixed(7)).create("s1"));
+        } finally {
+            Locale.setDefault(before);
         }
     }
 

@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
@@ -42,7 +43,8 @@ public final class LinkCodes {
         if (old != null && now <= byCode.get(old).expiresAt()) dropSession(sessionId);
         String code;
         do {
-            code = "%06d".formatted(random.nextInt(1_000_000));
+            // Not the machine's locale, which may have digits of its own that nobody can type in the game.
+            code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
         } while (byCode.containsKey(code));
         byCode.put(code, new Entry(sessionId, now + TTL_MILLIS));
         bySession.put(sessionId, code);
